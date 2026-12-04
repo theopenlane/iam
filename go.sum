@@ -162,8 +162,8 @@ github.com/googleapis/gax-go/v2 v2.27.0 h1:qe2iQOUzxb3fd6x6ewpIEixPQhJ+0Ihc/RRZh
 github.com/googleapis/gax-go/v2 v2.27.0/go.mod h1:RofiqDw3ehcG4L0H1zO3D2Itpwd3/uS/7wdmbNDF1DE=
 github.com/gorilla/securecookie v1.1.2 h1:YCIWL56dvtr73r6715mJs5ZvhtnY73hBvEF8kXD8ePA=
 github.com/gorilla/securecookie v1.1.2/go.mod h1:NfCASbcHqRSY+3a8tlWJwsQap2VX5pwzwo4h3eOamfo=
-github.com/gqlgo/gqlgenc v0.44.0 h1:DxhMeGR+KZoGV3m3jKXuXfp1gpN7Xko1kMPAPqQ5ZrU=
-github.com/gqlgo/gqlgenc v0.44.0/go.mod h1:vlKFea1Az8ntXMzbADLuuxAGJ68KTZAE56clI0JyADo=
+github.com/gqlgo/gqlgenc v0.46.0 h1:HM9PyfU+7XuqB+RyLpAR1aoiONgNrrcbSfh+Z+3NJ3w=
+github.com/gqlgo/gqlgenc v0.46.0/go.mod h1:nqaKQAhwNH3tLY6QB0sdt0fQlPIWBS0nIFbbMUEMHG4=
 github.com/grpc-ecosystem/go-grpc-middleware v1.4.0 h1:UH//fgunKIs4JdUbpDl1VZCDaL56wXCB/5+wF6uHfaI=
 github.com/grpc-ecosystem/go-grpc-middleware v1.4.0/go.mod h1:g5qyo/la0ALbONm6Vbp88Yd8NsDy6rZz+RcrMPxvld8=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.33.0 h1:5T5Ns3kMpWr+z3s5ZA0e7ljVyWNVNxK76sHPAxi5D1k=
