@@ -122,6 +122,11 @@ func IsAPITokenAuthentication(ctx context.Context) bool {
 	return GetAuthTypeFromContext(ctx) == APITokenAuthentication
 }
 
+// IsServiceAuthentication returns true if the caller authenticated as a service, with an API token or an organization OAuth app
+func IsServiceAuthentication(ctx context.Context) bool {
+	return GetAuthzSubjectType(ctx) == ServiceSubjectType
+}
+
 // SetOrganizationIDInAuthContext sets the organization ID in the auth context
 // this should only be used when creating a new organization and subsequent updates
 // need to happen in the context of the new organization

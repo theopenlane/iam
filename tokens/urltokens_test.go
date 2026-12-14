@@ -325,9 +325,9 @@ func TestShareToken(t *testing.T) {
 		require.Len(t, secret, 128)
 
 		rehydrated := &tokens.ShareToken{
-			ShareID:     token.ShareID,
-			OrgID:       token.OrgID,
-			SigningInfo: tokens.SigningInfo{ExpiresAt: token.ExpiresAt},
+			ShareID:   token.ShareID,
+			OrgID:     token.OrgID,
+			ExpiresAt: token.ExpiresAt,
 		}
 
 		require.NoError(t, rehydrated.Verify(signature, secret), "expected successful verification")

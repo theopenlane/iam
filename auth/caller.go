@@ -73,9 +73,9 @@ func (c *Caller) CanAccessOrg(orgID string) bool {
 // Returns UserSubjectType for JWT/PAT callers and ServiceSubjectType for API token callers.
 func (c *Caller) SubjectType() string {
 	switch c.AuthenticationType {
-	case JWTAuthentication, PATAuthentication:
+	case JWTAuthentication, PATAuthentication, OAuthAuthentication:
 		return UserSubjectType
-	case APITokenAuthentication:
+	case APITokenAuthentication, OAuthAppAuthentication:
 		return ServiceSubjectType
 	default:
 		return ""
