@@ -39,7 +39,7 @@ steps:
         agents:
           queue: $SMALL_RUNNER_QUEUE
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "ghcr.io/theopenlane/build-image:latest"
               always-pull: true
               command: ["task", "ci"]
@@ -67,7 +67,7 @@ steps:
         agents:
           queue: $LARGE_RUNNER_QUEUE
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "ghcr.io/theopenlane/build-image:latest"
               always-pull: true
               command: ["task", "go:lint"]
@@ -84,7 +84,7 @@ steps:
         agents:
           queue: $LARGE_RUNNER_QUEUE
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "ghcr.io/theopenlane/build-image:latest"
               always-pull: true
               command: ["task", "go:test:cover"]
@@ -99,7 +99,7 @@ steps:
         agents:
           queue: $LARGE_RUNNER_QUEUE
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "ghcr.io/theopenlane/build-image:latest"
               always-pull: true
               workdir: "/fgax"
@@ -124,7 +124,7 @@ steps:
           - artifacts#v1.11.0:
               download: "coverage.out"
               step: "go_test"
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "sonarsource/sonar-scanner-cli:12.3"
               propagate-environment: true
               propagate-uid-gid: true
@@ -145,7 +145,7 @@ steps:
           - artifacts#v1.11.0:
               download: coverage.out
               step: "go_test"
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "sonarsource/sonar-scanner-cli:12.3"
               propagate-environment: true
               propagate-uid-gid: true
