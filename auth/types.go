@@ -20,3 +20,13 @@ const (
 func (a AuthenticationType) String() string {
 	return string(a)
 }
+
+// IsToken reports whether the caller authenticated with a bearer token rather than a user session
+func (a AuthenticationType) IsToken() bool {
+	switch a {
+	case PATAuthentication, APITokenAuthentication, OAuthAuthentication, OAuthAppAuthentication:
+		return true
+	}
+
+	return false
+}
