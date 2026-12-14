@@ -11,6 +11,10 @@ const (
 	PATAuthentication AuthenticationType = "pat"
 	// APITokenAuthentication is the authentication type for API tokens, commonly used for service authentication for machine-to-machine communication
 	APITokenAuthentication AuthenticationType = "api_token"
+	// OAuthAuthentication is the authentication type for OAuth apps acting as the approving user
+	OAuthAuthentication AuthenticationType = "oauth"
+	// OAuthAppAuthentication is the authentication type for OAuth apps installed into an organization, acting as a service
+	OAuthAppAuthentication AuthenticationType = "oauth_app"
 )
 
 func (a AuthenticationType) String() string {
