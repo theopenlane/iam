@@ -348,6 +348,8 @@ func TestIsUserlessContext(t *testing.T) {
 		{name: "no caller", ctx: context.Background(), want: false},
 		{name: "user", ctx: auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "user-1", AuthenticationType: auth.JWTAuthentication}), want: false},
 		{name: "api token", ctx: auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "token-1", AuthenticationType: auth.APITokenAuthentication}), want: true},
+		{name: "oauth app", ctx: auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "grant-1", AuthenticationType: auth.OAuthAppAuthentication}), want: true},
+		{name: "oauth", ctx: auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "user-1", AuthenticationType: auth.OAuthAuthentication}), want: false},
 		{name: "org support", ctx: auth.WithCaller(context.Background(), auth.NewOrgSupportCaller("org-1", "support-1", "Support", "support@example.com")), want: true},
 		{name: "integration actor", ctx: auth.EnsureIntegrationCaller(auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "user-1", AuthenticationType: auth.JWTAuthentication}), "org-1"), want: true},
 	}

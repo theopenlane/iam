@@ -198,6 +198,22 @@ func TestGetAuthzSubjectType(t *testing.T) {
 			expected: auth.UserSubjectType,
 		},
 		{
+			name: "oauth authentication",
+			caller: &auth.Caller{
+				SubjectID:          ulids.New().String(),
+				AuthenticationType: auth.OAuthAuthentication,
+			},
+			expected: auth.UserSubjectType,
+		},
+		{
+			name: "oauth app authentication",
+			caller: &auth.Caller{
+				SubjectID:          ulids.New().String(),
+				AuthenticationType: auth.OAuthAppAuthentication,
+			},
+			expected: auth.ServiceSubjectType,
+		},
+		{
 			name:     "no authentication",
 			caller:   nil,
 			expected: "",
@@ -221,6 +237,31 @@ func TestGetAuthzSubjectType(t *testing.T) {
 			assert.Equal(t, tc.expected, got)
 		})
 	}
+}
+
+func TestIsServiceAuthentication(t *testing.T) {
+	testCases := []struct {
+		name     string
+		authType auth.AuthenticationType
+		expected bool
+	}{
+		{name: "jwt", authType: auth.JWTAuthentication, expected: false},
+		{name: "pat", authType: auth.PATAuthentication, expected: false},
+		{name: "oauth", authType: auth.OAuthAuthentication, expected: false},
+		{name: "api token", authType: auth.APITokenAuthentication, expected: true},
+		{name: "oauth app", authType: auth.OAuthAppAuthentication, expected: true},
+		{name: "empty", authType: "", expected: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := auth.WithCaller(context.Background(), &auth.Caller{SubjectID: ulids.New().String(), AuthenticationType: tc.authType})
+
+			assert.Equal(t, tc.expected, auth.IsServiceAuthentication(ctx))
+		})
+	}
+
+	assert.False(t, auth.IsServiceAuthentication(context.Background()))
 }
 
 func TestGetAuthTypeFromContext(t *testing.T) {

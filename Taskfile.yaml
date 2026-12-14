@@ -48,11 +48,18 @@ tasks:
     cmds:
       - go mod tidy
 
+  go:fix:
+    desc: applies go fix modernizations
+    aliases: [fix]
+    cmds:
+      - go fix ./...
+
   go:all:
     aliases: [go]
     desc: runs all go test and lint related tasks
     cmds:
       - task: go:tidy
+      - task: go:fix
       - task: go:lint
       - task: go:test
 
