@@ -22,6 +22,9 @@ var (
 	// ErrCannotValidateGoogleUser when the Google user is invalid
 	ErrCannotValidateGoogleUser = errors.New("could not validate google user")
 
+	// ErrEmailNotVerified when Google reports the user's email as unverified
+	ErrEmailNotVerified = errors.New("email address is not verified")
+
 	// ErrContextMissingErrorValue is returned when the context does not have an error value
 	ErrContextMissingErrorValue = fmt.Errorf("context missing error value")
 )

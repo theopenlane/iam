@@ -21,8 +21,8 @@ const (
 )
 
 func TestGoogleHandler(t *testing.T) {
-	jsonData := `{"id": "900913", "name": "Rusty Shackleford"}`
-	expectedUser := &google.Userinfo{Id: "900913", Name: "Rusty Shackleford"}
+	jsonData := `{"id": "900913", "name": "Rusty Shackleford", "verified_email": true}`
+	expectedUser := &google.Userinfo{Id: "900913", Name: "Rusty Shackleford", VerifiedEmail: new(true)}
 	proxyClient, server := newGoogleTestServer(jsonData)
 
 	defer server.Close()
@@ -111,7 +111,9 @@ func TestErrorGettingUser(t *testing.T) {
 }
 
 func TestValidateResponse(t *testing.T) {
-	assert.Equal(t, nil, validateResponse(&google.Userinfo{Id: "123"}, nil))
+	assert.Equal(t, nil, validateResponse(&google.Userinfo{Id: "123", VerifiedEmail: new(true)}, nil))
+	assert.Equal(t, ErrEmailNotVerified, validateResponse(&google.Userinfo{Id: "123"}, nil))
+	assert.Equal(t, ErrEmailNotVerified, validateResponse(&google.Userinfo{Id: "123", VerifiedEmail: new(false)}, nil))
 	assert.Equal(t, ErrUnableToGetGoogleUser, validateResponse(nil, ErrServerError))
 	assert.Equal(t, ErrCannotValidateGoogleUser, validateResponse(nil, nil))
 	assert.Equal(t, ErrCannotValidateGoogleUser, validateResponse(&google.Userinfo{Name: "Ben"}, nil))

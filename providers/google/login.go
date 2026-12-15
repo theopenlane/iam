@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/samber/lo"
 	"golang.org/x/oauth2"
 	google "google.golang.org/api/oauth2/v2"
 	"google.golang.org/api/option"
@@ -91,27 +92,35 @@ func validateResponse(user *google.Userinfo, err error) error {
 		return ErrCannotValidateGoogleUser
 	}
 
+	if !lo.FromPtr(user.VerifiedEmail) {
+		return ErrEmailNotVerified
+	}
+
 	return nil
 }
 
-// VerifyClientToken checks the client token and returns an error if it is invalid
-func VerifyClientToken(ctx context.Context, token *oauth2.Token, config *oauth2.Config, email string) (err error) {
+// VerifyClientToken checks the client token belongs to the email and returns the Google user it was issued to
+func VerifyClientToken(ctx context.Context, token *oauth2.Token, config *oauth2.Config, email string) (*google.Userinfo, error) {
 	httpClient := config.Client(ctx, token)
 
 	googleService, err := google.NewService(ctx, option.WithHTTPClient(httpClient))
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	userInfoPlus, err := googleService.Userinfo.Get().Do()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// ensure the emails match
 	if userInfoPlus.Email != email {
-		return ErrUnableToGetGoogleUser
+		return nil, ErrUnableToGetGoogleUser
 	}
 
-	return validateResponse(userInfoPlus, err)
+	if err = validateResponse(userInfoPlus, err); err != nil {
+		return nil, err
+	}
+
+	return userInfoPlus, nil
 }

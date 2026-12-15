@@ -22,6 +22,9 @@ var (
 	// ErrPrimaryEmailNotFound when the user's primary email cannot be retrieved from GitHub
 	ErrPrimaryEmailNotFound = errors.New("unable to get primary email address")
 
+	// ErrPrimaryEmailNotVerified when GitHub reports the user's primary email as unverified
+	ErrPrimaryEmailNotVerified = errors.New("primary email address is not verified")
+
 	// ErrContextMissingErrorValue is returned when the context does not have an error value
 	ErrContextMissingErrorValue = fmt.Errorf("context missing error value")
 )
