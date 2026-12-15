@@ -100,8 +100,9 @@ func (u *UsersMock) ListEmails(_ context.Context, _ *github.ListOptions) ([]*git
 
 	return []*github.UserEmail{
 		{
-			Email:   new("antman@theopenlane.io"),
-			Primary: new(true),
+			Email:    new("antman@theopenlane.io"),
+			Primary:  new(true),
+			Verified: new(true),
 		},
 		{
 			Email:   new("ant-man@avengers.com"),

@@ -266,7 +266,8 @@ func (s *TokenTestSuite) TestInvalidTokens() {
 	require.NoError(err, "could not sign token with good keys")
 
 	_, err = tm.Verify(tks)
-	require.EqualError(err, "token has invalid claims: token is expired, token is not valid yet")
+	require.ErrorIs(err, jwt.ErrTokenExpired)
+	require.ErrorIs(err, jwt.ErrTokenNotValidYet)
 
 	// Test time-based validation: exp
 	claims.NotBefore = jwt.NewNumericDate(now.Add(-1 * time.Hour))

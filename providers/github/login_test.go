@@ -24,7 +24,7 @@ const (
 
 func TestGithubHandler(t *testing.T) {
 	jsonData := `{"id": 917408, "name": "Sarah Funkytown"}`
-	emailJSONData := `[{"primary": true, "email": "sfunk@meow.net"}, {"primary": false, "email": "sfunk@woof.net"}]`
+	emailJSONData := `[{"primary": true, "verified": true, "email": "sfunk@meow.net"}, {"primary": false, "verified": true, "email": "sfunk@woof.net"}]`
 
 	expectedUser := &github.User{
 		ID:    new(int64(917408)),
@@ -61,6 +61,40 @@ func TestGithubHandler(t *testing.T) {
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil) // nolint: noctx
 	githubHandler.ServeHTTP(w, req.WithContext(ctx))
 	assert.Equal(t, SuccessHandlerCalled, w.Body.String())
+}
+
+func TestUnverifiedPrimaryEmail(t *testing.T) {
+	jsonData := `{"id": 917408, "name": "Sarah Funkytown", "email": "sfunk@meow.net"}`
+	emailJSONData := `[{"primary": true, "verified": false, "email": "sfunk@meow.net"}, {"primary": false, "verified": true, "email": "sfunk@woof.net"}]`
+
+	proxyClient, server := newGithubTestServer("", jsonData, emailJSONData)
+
+	defer server.Close()
+
+	// oauth2 Client will use the proxy client's base Transport
+	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, proxyClient)
+	anyToken := &oauth2.Token{AccessToken: anytoken}
+	ctx = oauth2Login.WithToken(ctx, anyToken)
+
+	config := &oauth2.Config{}
+	success := testutils.AssertSuccessNotCalled(t)
+	failure := func(w http.ResponseWriter, req *http.Request) {
+		ctx := req.Context()
+		err := ErrorFromContext(ctx)
+
+		assert.Equal(t, ErrPrimaryEmailNotVerified, err)
+
+		fmt.Fprint(w, FailureHandlerCalled)
+	}
+
+	// GithubHandler gets an unverified primary email, assert that:
+	// - the profile email is not trusted in its place
+	// - failure handler is called
+	githubHandler := githubHandler(config, &ClientConfig{}, success, http.HandlerFunc(failure))
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil) // nolint: noctx
+	githubHandler.ServeHTTP(w, req.WithContext(ctx))
+	assert.Equal(t, FailureHandlerCalled, w.Body.String())
 }
 
 func TestMissingCtxToken(t *testing.T) {

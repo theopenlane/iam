@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/samber/lo"
 	"golang.org/x/oauth2"
 
 	oauth2Login "github.com/theopenlane/iam/providers/oauth2"
@@ -71,15 +72,13 @@ func githubHandler(config *oauth2.Config, clientConfig *ClientConfig, success, f
 			return
 		}
 
-		// Make a request to `user/emails` if the email was not returned (due to privacy)
-		if user.Email == nil {
-			user.Email, err = getUserEmails(ctx, githubClient)
-			if err != nil {
-				ctx = WithError(ctx, err)
-				failure.ServeHTTP(w, req.WithContext(ctx))
+		// the profile email carries no verified flag, so the email always comes from `user/emails`
+		user.Email, err = getUserEmails(ctx, githubClient)
+		if err != nil {
+			ctx = WithError(ctx, err)
+			failure.ServeHTTP(w, req.WithContext(ctx))
 
-				return
-			}
+			return
 		}
 
 		ctx = WithUser(ctx, user)
@@ -117,44 +116,52 @@ func getGithubClient(ctx context.Context, clientConfig *ClientConfig, config *oa
 	return g.NewClient(httpClient)
 }
 
-// getUserEmails from `user/emails` and return the user's primary email address
+// getUserEmails from `user/emails` and return the user's primary email address once github has verified it
 func getUserEmails(ctx context.Context, githubClient Client) (*string, error) {
 	emails, _, err := githubClient.Users.ListEmails(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	// Get the primary email
-	for _, em := range emails {
-		if em.GetPrimary() {
-			return em.Email, nil
-		}
+	primary, found := lo.Find(emails, func(em *github.UserEmail) bool {
+		return em.GetPrimary()
+	})
+
+	switch {
+	case !found:
+		return nil, ErrPrimaryEmailNotFound
+	case !primary.GetVerified():
+		return nil, ErrPrimaryEmailNotVerified
 	}
 
-	return nil, ErrPrimaryEmailNotFound
+	return primary.Email, nil
 }
 
-// VerifyClientToken checks the client token and returns an error if it is invalid
-func VerifyClientToken(ctx context.Context, token *oauth2.Token, config *oauth2.Config, email string, clientConfig *ClientConfig) (err error) {
+// VerifyClientToken checks the client token belongs to the email and returns the GitHub user it was issued to
+func VerifyClientToken(ctx context.Context, token *oauth2.Token, config *oauth2.Config, email string, clientConfig *ClientConfig) (*github.User, error) {
 	githubClient, err := getGithubClient(ctx, clientConfig, config, token)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	user, resp, err := githubClient.Users.Get(ctx, "")
 	if err != nil {
-		return err
+		return nil, err
+	}
+
+	if err = validateResponse(user, resp, err); err != nil {
+		return nil, err
 	}
 
 	// ensure the emails match
-	githubEmail, err := getUserEmails(ctx, githubClient)
+	user.Email, err = getUserEmails(ctx, githubClient)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	if *githubEmail != email {
-		return ErrUnableToGetGithubUser
+	if *user.Email != email {
+		return nil, ErrUnableToGetGithubUser
 	}
 
-	return validateResponse(user, resp, err)
+	return user, nil
 }
