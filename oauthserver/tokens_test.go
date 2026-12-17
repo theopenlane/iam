@@ -243,6 +243,35 @@ func TestIssue(t *testing.T) {
 	}
 }
 
+func TestIssueWithExpiresAt(t *testing.T) {
+	issuer := newTestIssuer(t)
+	expiresAt := time.Now().Add(90 * 24 * time.Hour)
+
+	tests := []struct {
+		name string
+		kind TokenKind
+	}{
+		{name: "access", kind: KindAccess},
+		{name: "refresh", kind: KindRefresh},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tok, err := issuer.Issue(tc.kind, WithExpiresAt(expiresAt))
+			require.NoError(t, err)
+
+			assert.True(t, tok.ExpiresAt.Equal(expiresAt))
+			assert.Equal(t, tc.kind, KindOf(tok.Value))
+			assert.NoError(t, issuer.Verify(tok.Value, stored(tok)))
+		})
+	}
+
+	t.Run("unknown kind", func(t *testing.T) {
+		_, err := issuer.Issue("BOGUS", WithExpiresAt(expiresAt))
+		assert.ErrorIs(t, err, ErrTokenInvalid)
+	})
+}
+
 func TestLookup(t *testing.T) {
 	issuer := newTestIssuer(t)
 
