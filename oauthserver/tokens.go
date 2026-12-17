@@ -118,8 +118,19 @@ type Token struct {
 	Hash string
 	// KeyVersion is the keyring version the hash was computed with, to store
 	KeyVersion string
-	// ExpiresAt is when the token stops being valid, from its kind's TTL
+	// ExpiresAt is when the token stops being valid, from its kind's TTL unless WithExpiresAt set it
 	ExpiresAt time.Time
+}
+
+// IssueOption customizes a token as it is issued
+type IssueOption func(*Token)
+
+// WithExpiresAt sets when the token stops being valid in place of its kind's TTL
+// for a token bound to something with its own lifetime, such as a grant or the token it was exchanged from
+func WithExpiresAt(expiresAt time.Time) IssueOption {
+	return func(t *Token) {
+		t.ExpiresAt = expiresAt
+	}
 }
 
 // StoredToken is the record a service persisted for a token
@@ -153,8 +164,8 @@ func NewTokenIssuer(tm *tokens.TokenManager) (*TokenIssuer, error) {
 	return &TokenIssuer{tm: tm}, nil
 }
 
-// Issue returns a new token of the given kind
-func (i *TokenIssuer) Issue(kind TokenKind) (*Token, error) {
+// Issue returns a new token of the given kind, valid for its kind's TTL unless an option says otherwise
+func (i *TokenIssuer) Issue(kind TokenKind, opts ...IssueOption) (*Token, error) {
 	ttl, ok := ttls[kind]
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown kind %q", ErrTokenInvalid, kind)
@@ -165,14 +176,20 @@ func (i *TokenIssuer) Issue(kind TokenKind) (*Token, error) {
 		return nil, err
 	}
 
-	return &Token{
+	token := &Token{
 		Kind:       kind,
 		ID:         generated.TokenID,
 		Value:      generated.Value,
 		Hash:       generated.Hash,
 		KeyVersion: generated.KeyVersion,
 		ExpiresAt:  time.Now().Add(ttl),
-	}, nil
+	}
+
+	for _, opt := range opts {
+		opt(token)
+	}
+
+	return token, nil
 }
 
 // ttls maps each token kind to how long it is valid
