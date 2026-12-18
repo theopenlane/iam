@@ -192,6 +192,27 @@ func TestIsHTTPLoopback(t *testing.T) {
 	}
 }
 
+func TestIsLoopbackHost(t *testing.T) {
+	tests := []struct {
+		host string
+		want bool
+	}{
+		{host: "localhost", want: true},
+		{host: "127.0.0.1", want: true},
+		{host: "::1", want: true},
+		{host: "0.0.0.0"},
+		{host: "192.168.1.10"},
+		{host: "localhost.evil.com"},
+		{host: ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.host, func(t *testing.T) {
+			assert.Equal(t, tc.want, IsLoopbackHost(tc.host))
+		})
+	}
+}
+
 func TestIsHTTPS(t *testing.T) {
 	tests := []struct {
 		name string
@@ -207,6 +228,29 @@ func TestIsHTTPS(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, isHTTPS(tc.uri))
+		})
+	}
+}
+
+func TestIsSecureURL(t *testing.T) {
+	tests := []struct {
+		name string
+		uri  string
+		want bool
+	}{
+		{name: "https", uri: "https://auth.example/token", want: true},
+		{name: "http localhost", uri: "http://localhost:17608/oauth/token", want: true},
+		{name: "http loopback ip", uri: "http://127.0.0.1:9876", want: true},
+		{name: "http public host", uri: "http://auth.example/token"},
+		{name: "http any address", uri: "http://0.0.0.0:9876"},
+		{name: "javascript", uri: "javascript:alert(1)"},
+		{name: "file", uri: "file:///etc/passwd"},
+		{name: "empty", uri: ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, IsSecureURL(tc.uri))
 		})
 	}
 }
@@ -563,7 +607,7 @@ func TestResolve(t *testing.T) {
 			opts: []ResolverOption{WithInsecureClientIDs()},
 			handler: func(w http.ResponseWriter, r *http.Request, base string) {
 				doc := validDoc(base + r.URL.Path)
-				doc.LogoURI = "https://cdn.example/" + strings.Repeat("a", maxMetadataBytes)
+				doc.LogoURI = "https://cdn.example/" + strings.Repeat("a", MaxMetadataBytes)
 				_ = json.NewEncoder(w).Encode(doc)
 			},
 			wantErr: ErrClientMetadata,

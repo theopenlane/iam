@@ -26,8 +26,8 @@ import (
 )
 
 const (
-	// maxMetadataBytes caps how much of a metadata document is read
-	maxMetadataBytes = 64 << 10
+	// MaxMetadataBytes caps how much of a metadata document is read
+	MaxMetadataBytes = 64 << 10
 	// metadataTimeout bounds each metadata fetch
 	metadataTimeout = 5 * time.Second
 	// metadataCacheTTL is how long a fetched document is used before it is fetched again
@@ -422,7 +422,7 @@ func (r *ClientResolver) fetch(ctx context.Context, clientID string) (*Client, e
 	return &c, nil
 }
 
-// getJSON fetches target and decodes at most maxMetadataBytes of its JSON body into into
+// getJSON fetches target and decodes at most MaxMetadataBytes of its JSON body into into
 func (r *ClientResolver) getJSON(ctx context.Context, target string, into any) error {
 	ctx, cancel := context.WithTimeout(ctx, metadataTimeout)
 	defer cancel()
@@ -447,7 +447,7 @@ func (r *ClientResolver) getJSON(ctx context.Context, target string, into any) e
 	}
 
 	// httpsling's Receive reads the whole body, so decode here to keep the size cap on attacker-hosted documents
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxMetadataBytes)).Decode(into); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, MaxMetadataBytes)).Decode(into); err != nil {
 		logx.FromContext(ctx).Debug().Err(err).Str("url", target).Msg("metadata document is not valid json")
 
 		return errMalformedDocument
@@ -516,6 +516,13 @@ func isHTTPS(raw string) bool {
 	return err == nil && u.Scheme == schemeHTTPS && u.Host != ""
 }
 
+// IsSecureURL reports whether raw is an https URL with a host or an http loopback URL
+func IsSecureURL(raw string) bool {
+	u, err := url.Parse(raw)
+
+	return isHTTPS(raw) || (err == nil && isHTTPLoopback(u))
+}
+
 // sameHost reports whether a and b share a scheme and host
 func sameHost(a, b string) bool {
 	ua, errA := url.Parse(a)
@@ -564,11 +571,12 @@ func (c *Client) ValidateRedirectURI(redirectURI string) error {
 
 // isHTTPLoopback reports whether u is a plain http URL to a loopback host, the RFC 8252 §7.3 native app redirect
 func isHTTPLoopback(u *url.URL) bool {
-	if u.Scheme != schemeHTTP {
-		return false
-	}
+	return u.Scheme == schemeHTTP && IsLoopbackHost(u.Hostname())
+}
 
-	ip := net.ParseIP(u.Hostname())
+// IsLoopbackHost reports whether host is localhost or a loopback IP address
+func IsLoopbackHost(host string) bool {
+	ip := net.ParseIP(host)
 
-	return u.Hostname() == localhostName || (ip != nil && ip.IsLoopback())
+	return host == localhostName || (ip != nil && ip.IsLoopback())
 }
