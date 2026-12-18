@@ -61,6 +61,8 @@ const (
 	CanEdit = "can_edit"
 	// CanDelete is the relation for deleting an entity
 	CanDelete = "can_delete"
+	// CanCreate is the relation for creating an entity in an organization
+	CanCreate = "can_create"
 	// CanInviteMembers is the relation for inviting members to an entity
 	CanInviteMembers = "can_invite_members"
 	// CanInviteAdmins is the relation for inviting admins to an entity
