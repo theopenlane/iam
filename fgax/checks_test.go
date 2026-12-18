@@ -8,7 +8,8 @@ import (
 
 	openfga "github.com/openfga/go-sdk"
 	ofgaclient "github.com/openfga/go-sdk/client"
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/utils/ulids"
 
@@ -60,15 +61,14 @@ func TestCheckTuple(t *testing.T) {
 			valid, err := mc.checkTupleMinimizeLatency(context.Background(), body)
 
 			if tc.errRes != "" {
-				assert.Error(t, err)
 				assert.ErrorContains(t, err, tc.errRes)
-				assert.Equal(t, tc.expectedRes, valid)
+				assert.Check(t, is.Equal(valid, tc.expectedRes))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.expectedRes, valid)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(valid, tc.expectedRes))
 		})
 	}
 }
@@ -161,14 +161,14 @@ func TestCheckAccess(t *testing.T) {
 			valid, err := mc.CheckAccess(context.Background(), tc.ac)
 
 			if tc.wantErr {
-				assert.Error(t, err)
-				assert.Equal(t, tc.expectedRes, valid)
+				assert.ErrorIs(t, err, ErrInvalidAccessCheck)
+				assert.Check(t, is.Equal(valid, tc.expectedRes))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.expectedRes, valid)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(valid, tc.expectedRes))
 		})
 	}
 }
@@ -269,12 +269,12 @@ func TestListRelations(t *testing.T) {
 			_, err := mc.ListRelations(context.Background(), tc.check)
 
 			if tc.wantErr {
-				assert.Error(t, err)
+				assert.ErrorIs(t, err, ErrInvalidAccessCheck)
 
 				return
 			}
 
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 			// do not assert the result here because we don't know the correlation id for the mocks
 			// batchCheckTuples test will cover the result
 		})
@@ -365,18 +365,18 @@ func TestBatchCheckTuples(t *testing.T) {
 			res, err := mc.batchCheckTuples(context.Background(), tc.checks)
 
 			if tc.wantErr {
-				assert.Error(t, err)
-				assert.Empty(t, res)
+				assert.Assert(t, err != nil)
+				assert.Check(t, is.Len(res, 0))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Len(t, res, len(tc.expectedRes))
+			assert.NilError(t, err)
+			assert.Check(t, is.Len(res, len(tc.expectedRes)))
 
 			// ensure that the result contains all expected relations
 			for _, relation := range tc.expectedRes {
-				assert.Contains(t, res, relation)
+				assert.Check(t, is.Contains(res, relation))
 			}
 		})
 	}
@@ -459,12 +459,12 @@ func TestBatchCheckObjectAccess(t *testing.T) {
 			_, err := mc.BatchCheckObjectAccess(context.Background(), tc.checks)
 
 			if tc.wantErr {
-				assert.Error(t, err)
+				assert.ErrorIs(t, err, ErrInvalidAccessCheck)
 
 				return
 			}
 
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 }
@@ -568,13 +568,12 @@ func TestValidateAccessCheck(t *testing.T) {
 			err := validateAccessCheck(tc.ac)
 
 			if tc.wantErr {
-				assert.Error(t, err)
 				assert.ErrorContains(t, err, tc.errRes)
 
 				return
 			}
 
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 }
@@ -661,13 +660,12 @@ func TestValidateListAccess(t *testing.T) {
 			err := validateListAccess(tc.la)
 
 			if tc.wantErr {
-				assert.Error(t, err)
 				assert.ErrorContains(t, err, tc.errRes)
 
 				return
 			}
 
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 }
@@ -726,12 +724,11 @@ func TestGetParentContextualTuple(t *testing.T) {
 			ct := c.getParentContextualTuple(tc.context, tc.object)
 
 			if tc.expectedTupleKey == nil {
-				assert.Nil(t, ct)
+				assert.Check(t, is.Nil(ct))
 				return
 			}
 
-			assert.NotNil(t, ct)
-			assert.Equal(t, tc.expectedTupleKey, ct)
+			assert.Check(t, is.DeepEqual(ct, tc.expectedTupleKey))
 		})
 	}
 }

@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/Yiling-J/theine-go"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/singleflight"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func newDocServer(t *testing.T, handler func(w http.ResponseWriter, r *http.Request, base string)) *httptest.Server {
@@ -57,7 +57,7 @@ func expireEntry[T any](t *testing.T, cache *theine.Cache[string, *cachedEntry[T
 	t.Helper()
 
 	cached, ok := cache.Get(key)
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
 	cache.SetWithTTL(key, &cachedEntry[T]{value: cached.value, fetchedAt: time.Now().Add(-metadataCacheTTL - time.Minute)}, 1, metadataMaxStale)
 	cache.Wait()
@@ -93,11 +93,11 @@ func TestValidateRedirectURI(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			err := c.ValidateRedirectURI(tc.uri)
 			if tc.wantErr {
-				assert.ErrorIs(t, err, ErrInvalidRedirectURI)
+				assert.Check(t, is.ErrorIs(err, ErrInvalidRedirectURI))
 				return
 			}
 
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 }
@@ -125,7 +125,7 @@ func TestValidRedirect(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, ValidRedirect(tc.uri))
+			assert.Check(t, is.Equal(ValidRedirect(tc.uri), tc.want))
 		})
 	}
 }
@@ -159,11 +159,11 @@ func TestClientValidate(t *testing.T) {
 
 			err := c.validate()
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 }
@@ -185,9 +185,9 @@ func TestIsHTTPLoopback(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			u, err := url.Parse(tc.uri)
-			require.NoError(t, err)
+			assert.NilError(t, err)
 
-			assert.Equal(t, tc.want, isHTTPLoopback(u))
+			assert.Check(t, is.Equal(isHTTPLoopback(u), tc.want))
 		})
 	}
 }
@@ -208,7 +208,7 @@ func TestIsLoopbackHost(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.host, func(t *testing.T) {
-			assert.Equal(t, tc.want, IsLoopbackHost(tc.host))
+			assert.Check(t, is.Equal(IsLoopbackHost(tc.host), tc.want))
 		})
 	}
 }
@@ -227,7 +227,7 @@ func TestIsHTTPS(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, isHTTPS(tc.uri))
+			assert.Check(t, is.Equal(isHTTPS(tc.uri), tc.want))
 		})
 	}
 }
@@ -250,7 +250,7 @@ func TestIsSecureURL(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, IsSecureURL(tc.uri))
+			assert.Check(t, is.Equal(IsSecureURL(tc.uri), tc.want))
 		})
 	}
 }
@@ -272,7 +272,7 @@ func TestSameHost(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, sameHost(tc.a, tc.b))
+			assert.Check(t, is.Equal(sameHost(tc.a, tc.b), tc.want))
 		})
 	}
 }
@@ -292,7 +292,7 @@ func TestIsHiddenRune(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, isHiddenRune(tc.r))
+			assert.Check(t, is.Equal(isHiddenRune(tc.r), tc.want))
 		})
 	}
 }
@@ -312,7 +312,7 @@ func TestTransientStatus(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, transientStatus(tc.code))
+			assert.Check(t, is.Equal(transientStatus(tc.code), tc.want))
 		})
 	}
 }
@@ -332,7 +332,7 @@ func TestCachedEntryFresh(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			entry := &cachedEntry[string]{value: "doc", fetchedAt: time.Now().Add(-tc.age)}
 
-			assert.Equal(t, tc.want, entry.fresh())
+			assert.Check(t, is.Equal(entry.fresh(), tc.want))
 		})
 	}
 }
@@ -349,15 +349,15 @@ func TestCloneClient(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			clone := cloneClient(tc.client)
-			require.Equal(t, tc.client, clone)
+			assert.DeepEqual(t, clone, tc.client)
 
 			clone.Name = "Changed"
 			if len(clone.RedirectURIs) > 0 {
 				clone.RedirectURIs[0] = "https://evil.example/cb"
-				assert.Equal(t, "https://client.example/cb", tc.client.RedirectURIs[0])
+				assert.Check(t, is.Equal(tc.client.RedirectURIs[0], "https://client.example/cb"))
 			}
 
-			assert.Equal(t, "Example", tc.client.Name)
+			assert.Check(t, is.Equal(tc.client.Name, "Example"))
 		})
 	}
 }
@@ -366,7 +366,7 @@ func TestShare(t *testing.T) {
 	tests := []struct {
 		name    string
 		timeout time.Duration
-		delay   time.Duration
+		block   bool
 		value   string
 		err     error
 		want    string
@@ -374,7 +374,7 @@ func TestShare(t *testing.T) {
 	}{
 		{name: "returns the fetched value", timeout: time.Second, value: "doc", want: "doc"},
 		{name: "returns the fetch error", timeout: time.Second, err: errRefusedByDialer, wantErr: errRefusedByDialer},
-		{name: "stops waiting when the context ends", timeout: 10 * time.Millisecond, delay: 200 * time.Millisecond, value: "late", wantErr: context.DeadlineExceeded},
+		{name: "stops waiting when the context ends", timeout: 10 * time.Millisecond, block: true, value: "late", wantErr: context.DeadlineExceeded},
 	}
 
 	for _, tc := range tests {
@@ -384,18 +384,25 @@ func TestShare(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), tc.timeout)
 			t.Cleanup(cancel)
 
+			release := make(chan struct{})
+
 			got, err := share(ctx, &group, tc.name, func() (string, error) {
-				time.Sleep(tc.delay)
+				if tc.block {
+					<-release
+				}
 
 				return tc.value, tc.err
 			})
+
+			close(release)
+
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(got, tc.want))
 		})
 	}
 }
@@ -418,7 +425,7 @@ func TestIsDotSegment(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, isDotSegment(tc.segment))
+			assert.Check(t, is.Equal(isDotSegment(tc.segment), tc.want))
 		})
 	}
 }
@@ -442,14 +449,14 @@ func TestFetchDomain(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, fetchDomain(tc.target))
+			assert.Check(t, is.Equal(fetchDomain(tc.target), tc.want))
 		})
 	}
 }
 
 func TestDomainLimiter(t *testing.T) {
 	r, err := NewClientResolver(testDial)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 	t.Cleanup(r.Close)
 
 	tests := []struct {
@@ -464,14 +471,14 @@ func TestDomainLimiter(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.wantSame, r.domainLimiter(tc.domain) == r.domainLimiter(tc.other))
+			assert.Check(t, is.Equal(r.domainLimiter(tc.domain) == r.domainLimiter(tc.other), tc.wantSame))
 		})
 	}
 }
 
 func TestAllowFetch(t *testing.T) {
 	r, err := NewClientResolver(testDial, WithFetchRate(0, 1), WithGlobalFetchRate(0, 3))
-	require.NoError(t, err)
+	assert.NilError(t, err)
 	t.Cleanup(r.Close)
 
 	steps := []struct {
@@ -488,7 +495,7 @@ func TestAllowFetch(t *testing.T) {
 
 	for _, step := range steps {
 		t.Run(step.name, func(t *testing.T) {
-			assert.Equal(t, step.want, r.allowFetch(step.target))
+			assert.Check(t, is.Equal(r.allowFetch(step.target), step.want))
 		})
 	}
 }
@@ -509,22 +516,22 @@ func TestNewClientResolver(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r, err := NewClientResolver(tc.dial, tc.opts...)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
+			assert.NilError(t, err)
 			t.Cleanup(r.Close)
 
 			hc, ok := r.requester.Doer.(*http.Client)
-			require.True(t, ok)
-			assert.Equal(t, metadataTimeout, hc.Timeout)
-			assert.ErrorIs(t, hc.CheckRedirect(nil, nil), http.ErrUseLastResponse)
+			assert.Assert(t, ok)
+			assert.Check(t, is.Equal(hc.Timeout, metadataTimeout))
+			assert.Check(t, is.ErrorIs(hc.CheckRedirect(nil, nil), http.ErrUseLastResponse))
 
 			transport, ok := hc.Transport.(*http.Transport)
-			require.True(t, ok)
-			assert.Nil(t, transport.Proxy)
-			assert.NotNil(t, transport.DialContext)
+			assert.Assert(t, ok)
+			assert.Check(t, is.Nil(transport.Proxy))
+			assert.Check(t, transport.DialContext != nil)
 		})
 	}
 }
@@ -635,17 +642,17 @@ func TestResolve(t *testing.T) {
 			}
 
 			r, err := NewClientResolver(testDial, tc.opts...)
-			require.NoError(t, err)
+			assert.NilError(t, err)
 			t.Cleanup(r.Close)
 
 			c, err := r.Resolve(context.Background(), clientID)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantName, c.Name)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(c.Name, tc.wantName))
 		})
 	}
 
@@ -653,32 +660,32 @@ func TestResolve(t *testing.T) {
 		var calls atomic.Int32
 
 		r, err := NewClientResolver(refusingDialer(&calls), WithInsecureClientIDs())
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		_, err = r.Resolve(context.Background(), "http://127.0.0.1:1/client.json")
-		assert.ErrorIs(t, err, ErrClientMetadata)
-		assert.NotErrorIs(t, err, errRefusedByDialer)
-		assert.Positive(t, calls.Load())
+		assert.Check(t, is.ErrorIs(err, ErrClientMetadata))
+		assert.Check(t, !errors.Is(err, errRefusedByDialer))
+		assert.Check(t, calls.Load() > 0)
 	})
 
 	t.Run("returns a copy of the cached client", func(t *testing.T) {
 		srv := newDocServer(t, serveValidDoc)
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs())
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		first, err := r.Resolve(context.Background(), srv.URL+"/client.json")
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		first.Name = "Changed"
 		first.RedirectURIs[0] = "https://evil.example/cb"
 
 		second, err := r.Resolve(context.Background(), srv.URL+"/client.json")
-		require.NoError(t, err)
-		assert.Equal(t, "Test Client", second.Name)
-		assert.Equal(t, []string{"https://client.example/cb"}, second.RedirectURIs)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(second.Name, "Test Client"))
+		assert.Check(t, is.DeepEqual(second.RedirectURIs, []string{"https://client.example/cb"}))
 	})
 
 	t.Run("caches failed client ids", func(t *testing.T) {
@@ -690,32 +697,39 @@ func TestResolve(t *testing.T) {
 		})
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs())
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		for range 3 {
 			_, err := r.Resolve(context.Background(), srv.URL+"/client.json")
-			assert.ErrorIs(t, err, ErrClientMetadata)
+			assert.Check(t, is.ErrorIs(err, ErrClientMetadata))
 		}
 
-		assert.Equal(t, int32(1), fetches.Load())
+		assert.Check(t, is.Equal(fetches.Load(), int32(1)))
 	})
 
 	t.Run("stops waiting when the caller's context ends", func(t *testing.T) {
+		release := make(chan struct{})
+
 		srv := newDocServer(t, func(w http.ResponseWriter, r *http.Request, base string) {
-			time.Sleep(200 * time.Millisecond)
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+
 			serveValidDoc(w, r, base)
 		})
+		t.Cleanup(func() { close(release) })
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs())
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 		t.Cleanup(cancel)
 
 		_, err = r.Resolve(ctx, srv.URL+"/client.json")
-		assert.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Check(t, is.ErrorIs(err, context.DeadlineExceeded))
 	})
 
 	t.Run("caches documents", func(t *testing.T) {
@@ -727,59 +741,67 @@ func TestResolve(t *testing.T) {
 		})
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs(), WithCacheSize(10))
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		for range 3 {
 			_, err := r.Resolve(context.Background(), srv.URL+"/client.json")
-			require.NoError(t, err)
+			assert.NilError(t, err)
 		}
 
-		assert.Equal(t, int32(1), fetches.Load())
+		assert.Check(t, is.Equal(fetches.Load(), int32(1)))
 	})
 
 	t.Run("shares concurrent fetches", func(t *testing.T) {
 		var fetches atomic.Int32
 
+		gate := make(chan struct{})
+
 		srv := newDocServer(t, func(w http.ResponseWriter, r *http.Request, base string) {
 			fetches.Add(1)
-			time.Sleep(100 * time.Millisecond)
+			<-gate
 			serveValidDoc(w, r, base)
 		})
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs())
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
-		var wg sync.WaitGroup
+		var wg, started sync.WaitGroup
+
+		started.Add(10)
 
 		for range 10 {
 			wg.Go(func() {
+				started.Done()
+
 				_, err := r.Resolve(context.Background(), srv.URL+"/client.json")
-				assert.NoError(t, err)
+				assert.Check(t, err)
 			})
 		}
 
+		started.Wait()
+		close(gate)
 		wg.Wait()
 
-		assert.Equal(t, int32(1), fetches.Load())
+		assert.Check(t, is.Equal(fetches.Load(), int32(1)))
 	})
 
 	t.Run("rate limits fetches", func(t *testing.T) {
 		srv := newDocServer(t, serveValidDoc)
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs(), WithFetchRate(0, 1))
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		_, err = r.Resolve(context.Background(), srv.URL+"/first.json")
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		_, err = r.Resolve(context.Background(), srv.URL+"/second.json")
-		assert.ErrorIs(t, err, ErrFetchRateLimited)
+		assert.Check(t, is.ErrorIs(err, ErrFetchRateLimited))
 
 		_, err = r.Resolve(context.Background(), srv.URL+"/first.json")
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("serves a stale document while its host is down", func(t *testing.T) {
@@ -797,18 +819,18 @@ func TestResolve(t *testing.T) {
 		clientID := srv.URL + "/client.json"
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs())
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		_, err = r.Resolve(context.Background(), clientID)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		expireEntry(t, r.clients, clientID)
 		down.Store(true)
 
 		c, err := r.Resolve(context.Background(), clientID)
-		require.NoError(t, err)
-		assert.Equal(t, "Test Client", c.Name)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(c.Name, "Test Client"))
 	})
 
 	t.Run("re-fetches a known client without spending the budget", func(t *testing.T) {
@@ -822,20 +844,20 @@ func TestResolve(t *testing.T) {
 		clientID := srv.URL + "/client.json"
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs(), WithFetchRate(0, 1))
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		_, err = r.Resolve(context.Background(), clientID)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		_, err = r.Resolve(context.Background(), srv.URL+"/other.json")
-		require.ErrorIs(t, err, ErrFetchRateLimited)
+		assert.ErrorIs(t, err, ErrFetchRateLimited)
 
 		expireEntry(t, r.clients, clientID)
 
 		_, err = r.Resolve(context.Background(), clientID)
-		require.NoError(t, err)
-		assert.Equal(t, int32(2), fetches.Load())
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(fetches.Load(), int32(2)))
 	})
 
 	t.Run("evicts a document that becomes invalid", func(t *testing.T) {
@@ -853,21 +875,21 @@ func TestResolve(t *testing.T) {
 		clientID := srv.URL + "/client.json"
 
 		r, err := NewClientResolver(testDial, WithInsecureClientIDs())
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		_, err = r.Resolve(context.Background(), clientID)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		expireEntry(t, r.clients, clientID)
 		invalid.Store(true)
 
 		_, err = r.Resolve(context.Background(), clientID)
-		assert.ErrorIs(t, err, ErrClientMetadata)
+		assert.Check(t, is.ErrorIs(err, ErrClientMetadata))
 
 		r.clients.Wait()
 
 		_, ok := r.clients.Get(clientID)
-		assert.False(t, ok)
+		assert.Check(t, !ok)
 	})
 }

@@ -7,12 +7,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/sessions"
 )
 
 func TestNewCookieConfig(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name             string
 		secure           bool
@@ -32,18 +36,22 @@ func TestNewCookieConfig(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			config := sessions.NewCookieConfig(tc.secure)
 
-			assert.Equal(t, "/", config.Path)
-			assert.Equal(t, 3600, config.MaxAge) // 1 hour
-			assert.True(t, config.HTTPOnly)
-			assert.Equal(t, tc.secure, config.Secure)
-			assert.Equal(t, tc.expectedSameSite, config.SameSite)
+			assert.Check(t, is.Equal(config.Path, "/"))
+			assert.Check(t, is.Equal(config.MaxAge, 3600)) // 1 hour
+			assert.Check(t, config.HTTPOnly)
+			assert.Check(t, is.Equal(config.Secure, tc.secure))
+			assert.Check(t, is.Equal(config.SameSite, tc.expectedSameSite))
 		})
 	}
 }
 
 func TestNewCookie(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name         string
 		cookieName   string
@@ -101,33 +109,41 @@ func TestNewCookie(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			cookie := sessions.NewCookie(tc.cookieName, tc.value, tc.config)
 
 			if tc.expectNil {
-				assert.Nil(t, cookie)
+				assert.Check(t, is.Nil(cookie))
 				return
 			}
 
-			assert.NotNil(t, cookie)
-			assert.Equal(t, tc.expectedName, cookie.Name)
-			assert.Equal(t, tc.value, cookie.Value)
-			assert.Equal(t, tc.config.Path, cookie.Path)
-			assert.Equal(t, tc.config.Domain, cookie.Domain)
-			assert.Equal(t, tc.config.MaxAge, cookie.MaxAge)
-			assert.Equal(t, tc.config.HTTPOnly, cookie.HttpOnly)
-			assert.Equal(t, tc.config.Secure, cookie.Secure)
-			assert.Equal(t, tc.config.SameSite, cookie.SameSite)
+			assert.Assert(t, cookie != nil)
+
+			expected := &http.Cookie{ //nolint:gosec
+				Name:     tc.expectedName,
+				Value:    tc.value,
+				Path:     tc.config.Path,
+				Domain:   tc.config.Domain,
+				MaxAge:   tc.config.MaxAge,
+				HttpOnly: tc.config.HTTPOnly,
+				Secure:   tc.config.Secure,
+				SameSite: tc.config.SameSite,
+			}
+			assert.Check(t, is.DeepEqual(cookie, expected, cmpopts.IgnoreFields(http.Cookie{}, "Expires")))
 
 			// Test expires time calculation
 			if tc.config.MaxAge > 0 {
-				assert.False(t, cookie.Expires.IsZero())
-				assert.True(t, cookie.Expires.After(time.Now()))
+				assert.Check(t, !cookie.Expires.IsZero())
+				assert.Check(t, cookie.Expires.After(time.Now()))
 			}
 		})
 	}
 }
 
 func TestExpiresTime(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		maxAge     int
@@ -152,6 +168,8 @@ func TestExpiresTime(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			// We can't test the internal expiresTime function directly since it's not exported,
 			// but we can test it through NewCookie
 			config := &sessions.CookieConfig{
@@ -160,25 +178,27 @@ func TestExpiresTime(t *testing.T) {
 			}
 
 			cookie := sessions.NewCookie("test", "value", config)
-			assert.NotNil(t, cookie)
+			assert.Assert(t, cookie != nil)
 
 			if tc.expectTime {
-				assert.False(t, cookie.Expires.IsZero())
+				assert.Check(t, !cookie.Expires.IsZero())
 
 				if tc.maxAge > 0 {
-					assert.True(t, cookie.Expires.After(time.Now()))
+					assert.Check(t, cookie.Expires.After(time.Now()))
 				} else {
 					// Negative MaxAge should set expires to Unix epoch + 1 second
-					assert.Equal(t, time.Unix(1, 0), cookie.Expires)
+					assert.Check(t, is.Equal(cookie.Expires, time.Unix(1, 0)))
 				}
 			} else {
-				assert.True(t, cookie.Expires.IsZero())
+				assert.Check(t, cookie.Expires.IsZero())
 			}
 		})
 	}
 }
 
 func TestGetCookie(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		cookieName string
@@ -206,6 +226,8 @@ func TestGetCookie(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 			for _, cookie := range tc.cookies {
 				req.AddCookie(cookie)
@@ -214,18 +236,20 @@ func TestGetCookie(t *testing.T) {
 			cookie, err := sessions.GetCookie(req, tc.cookieName)
 
 			if tc.expectErr {
-				assert.Error(t, err)
-				assert.Nil(t, cookie)
+				assert.Assert(t, err != nil)
+				assert.Check(t, is.Nil(cookie))
 			} else {
-				assert.NoError(t, err)
-				assert.NotNil(t, cookie)
-				assert.Equal(t, tc.cookieName, cookie.Name)
+				assert.NilError(t, err)
+				assert.Assert(t, cookie != nil)
+				assert.Check(t, is.Equal(cookie.Name, tc.cookieName))
 			}
 		})
 	}
 }
 
 func TestCookieExpired(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now()
 
 	tests := []struct {
@@ -279,13 +303,17 @@ func TestCookieExpired(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := sessions.CookieExpired(tc.cookie)
-			assert.Equal(t, tc.expected, result)
+			assert.Check(t, is.Equal(result, tc.expected))
 		})
 	}
 }
 
 func TestSetCookieB64(t *testing.T) {
+	t.Parallel()
+
 	recorder := httptest.NewRecorder()
 	body := []byte("test data")
 	cookieName := "test-cookie"
@@ -301,17 +329,19 @@ func TestSetCookieB64(t *testing.T) {
 
 	// Check that a cookie was set
 	cookies := recorder.Result().Cookies()
-	assert.Len(t, cookies, 1)
+	assert.Assert(t, is.Len(cookies, 1))
 
 	cookie := cookies[0]
-	assert.Equal(t, cookieName, cookie.Name)
-	assert.Equal(t, result, cookie.Value)
+	assert.Check(t, is.Equal(cookie.Name, cookieName))
+	assert.Check(t, is.Equal(cookie.Value, result))
 
 	// Verify the value is base64 encoded
-	assert.Equal(t, "dGVzdCBkYXRh", result) // base64 of "test data"
+	assert.Check(t, is.Equal(result, "dGVzdCBkYXRh")) // base64 of "test data"
 }
 
 func TestSetCookie(t *testing.T) {
+	t.Parallel()
+
 	recorder := httptest.NewRecorder()
 	value := "test-value"
 	cookieName := "test-cookie"
@@ -327,19 +357,24 @@ func TestSetCookie(t *testing.T) {
 
 	// Check that a cookie was set
 	cookies := recorder.Result().Cookies()
-	assert.Len(t, cookies, 1)
+	assert.Assert(t, is.Len(cookies, 1))
 
-	cookie := cookies[0]
-	assert.Equal(t, cookieName, cookie.Name)
-	assert.Equal(t, value, cookie.Value)
-	assert.Equal(t, config.Path, cookie.Path)
-	assert.Equal(t, config.MaxAge, cookie.MaxAge)
-	assert.Equal(t, config.HTTPOnly, cookie.HttpOnly)
-	assert.Equal(t, config.Secure, cookie.Secure)
-	assert.Equal(t, config.SameSite, cookie.SameSite)
+	expected := &http.Cookie{ //nolint:gosec
+		Name:     cookieName,
+		Value:    value,
+		Path:     config.Path,
+		MaxAge:   config.MaxAge,
+		HttpOnly: config.HTTPOnly,
+		Secure:   config.Secure,
+		SameSite: config.SameSite,
+	}
+	assert.Check(t, is.DeepEqual(cookies[0], expected,
+		cmpopts.IgnoreFields(http.Cookie{}, "Expires", "RawExpires", "Raw", "Unparsed")))
 }
 
 func TestSetCookies(t *testing.T) {
+	t.Parallel()
+
 	recorder := httptest.NewRecorder()
 	config := sessions.CookieConfig{
 		Path:     "/",
@@ -361,12 +396,14 @@ func TestSetCookies(t *testing.T) {
 		cookieMap[c.Name] = c
 	}
 
-	assert.Len(t, cookieMap, 2)
-	assert.Equal(t, "one", cookieMap["first"].Value)
-	assert.Equal(t, "two", cookieMap["second"].Value)
+	assert.Check(t, is.Len(cookieMap, 2))
+	assert.Check(t, is.Equal(cookieMap["first"].Value, "one"))
+	assert.Check(t, is.Equal(cookieMap["second"].Value, "two"))
 }
 
 func TestCopyCookiesFromRequest(t *testing.T) {
+	t.Parallel()
+
 	recorder := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	req.AddCookie(&http.Cookie{Name: "copy_me", Value: "copied"}) //nolint:gosec
@@ -383,12 +420,14 @@ func TestCopyCookiesFromRequest(t *testing.T) {
 	sessions.CopyCookiesFromRequest(req, recorder, config, "copy_me", "missing", "", "empty")
 
 	cookies := recorder.Result().Cookies()
-	assert.Len(t, cookies, 1)
-	assert.Equal(t, "copy_me", cookies[0].Name)
-	assert.Equal(t, "copied", cookies[0].Value)
+	assert.Assert(t, is.Len(cookies, 1))
+	assert.Check(t, is.Equal(cookies[0].Name, "copy_me"))
+	assert.Check(t, is.Equal(cookies[0].Value, "copied"))
 }
 
 func TestRemoveCookie(t *testing.T) {
+	t.Parallel()
+
 	recorder := httptest.NewRecorder()
 	cookieName := "test-cookie"
 	config := sessions.CookieConfig{
@@ -403,15 +442,17 @@ func TestRemoveCookie(t *testing.T) {
 
 	// Check that a cookie was set with MaxAge -1 for deletion
 	cookies := recorder.Result().Cookies()
-	assert.Len(t, cookies, 1)
+	assert.Assert(t, is.Len(cookies, 1))
 
 	cookie := cookies[0]
-	assert.Equal(t, cookieName, cookie.Name)
-	assert.Equal(t, "", cookie.Value)
-	assert.Equal(t, -1, cookie.MaxAge)
+	assert.Check(t, is.Equal(cookie.Name, cookieName))
+	assert.Check(t, is.Equal(cookie.Value, ""))
+	assert.Check(t, is.Equal(cookie.MaxAge, -1))
 }
 
 func TestRemoveCookies(t *testing.T) {
+	t.Parallel()
+
 	recorder := httptest.NewRecorder()
 	config := sessions.CookieConfig{
 		Path:     "/",
@@ -428,31 +469,33 @@ func TestRemoveCookies(t *testing.T) {
 		cookieMap[c.Name] = c
 	}
 
-	assert.Len(t, cookieMap, 2)
-	assert.Equal(t, -1, cookieMap["first"].MaxAge)
-	assert.Equal(t, -1, cookieMap["second"].MaxAge)
+	assert.Check(t, is.Len(cookieMap, 2))
+	assert.Check(t, is.Equal(cookieMap["first"].MaxAge, -1))
+	assert.Check(t, is.Equal(cookieMap["second"].MaxAge, -1))
 }
 
 func TestCookieConfigDefaults(t *testing.T) {
+	t.Parallel()
+
 	// Test DefaultCookieConfig
-	assert.True(t, sessions.DefaultCookieConfig.Secure)
-	assert.True(t, sessions.DefaultCookieConfig.HTTPOnly)
-	assert.Equal(t, http.SameSiteStrictMode, sessions.DefaultCookieConfig.SameSite)
-	assert.Equal(t, "/", sessions.DefaultCookieConfig.Path)
-	assert.Equal(t, 3600, sessions.DefaultCookieConfig.MaxAge)
+	assert.Check(t, sessions.DefaultCookieConfig.Secure)
+	assert.Check(t, sessions.DefaultCookieConfig.HTTPOnly)
+	assert.Check(t, is.Equal(sessions.DefaultCookieConfig.SameSite, http.SameSiteStrictMode))
+	assert.Check(t, is.Equal(sessions.DefaultCookieConfig.Path, "/"))
+	assert.Check(t, is.Equal(sessions.DefaultCookieConfig.MaxAge, 3600))
 
 	// Test DebugCookieConfig
-	assert.False(t, sessions.DebugCookieConfig.Secure)
-	assert.True(t, sessions.DebugCookieConfig.HTTPOnly)
-	assert.Equal(t, http.SameSiteLaxMode, sessions.DebugCookieConfig.SameSite)
-	assert.Equal(t, "/", sessions.DebugCookieConfig.Path)
-	assert.Equal(t, 3600, sessions.DebugCookieConfig.MaxAge)
+	assert.Check(t, !sessions.DebugCookieConfig.Secure)
+	assert.Check(t, sessions.DebugCookieConfig.HTTPOnly)
+	assert.Check(t, is.Equal(sessions.DebugCookieConfig.SameSite, http.SameSiteLaxMode))
+	assert.Check(t, is.Equal(sessions.DebugCookieConfig.Path, "/"))
+	assert.Check(t, is.Equal(sessions.DebugCookieConfig.MaxAge, 3600))
 
 	// Test DebugOnlyCookieConfig
-	assert.Equal(t, sessions.DevCookieName, sessions.DebugOnlyCookieConfig.Name)
-	assert.False(t, sessions.DebugOnlyCookieConfig.Secure)
-	assert.True(t, sessions.DebugOnlyCookieConfig.HTTPOnly)
-	assert.Equal(t, http.SameSiteLaxMode, sessions.DebugOnlyCookieConfig.SameSite)
-	assert.Equal(t, "/", sessions.DebugOnlyCookieConfig.Path)
-	assert.Equal(t, 3600, sessions.DebugOnlyCookieConfig.MaxAge)
+	assert.Check(t, is.Equal(sessions.DebugOnlyCookieConfig.Name, sessions.DevCookieName))
+	assert.Check(t, !sessions.DebugOnlyCookieConfig.Secure)
+	assert.Check(t, sessions.DebugOnlyCookieConfig.HTTPOnly)
+	assert.Check(t, is.Equal(sessions.DebugOnlyCookieConfig.SameSite, http.SameSiteLaxMode))
+	assert.Check(t, is.Equal(sessions.DebugOnlyCookieConfig.Path, "/"))
+	assert.Check(t, is.Equal(sessions.DebugOnlyCookieConfig.MaxAge, 3600))
 }

@@ -5,25 +5,27 @@ import (
 	"testing"
 
 	"github.com/google/go-github/v93/github"
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestContextUser(t *testing.T) {
+	t.Parallel()
+
 	expectedUser := &github.User{
 		ID:   new(int64(917408)),
 		Name: new("Meow Meowingtonr"),
 	}
 	ctx := WithUser(context.Background(), expectedUser)
 	user, err := UserFromContext(ctx)
-	assert.Equal(t, expectedUser, user)
-	assert.Nil(t, err)
+	assert.Check(t, is.DeepEqual(user, expectedUser))
+	assert.NilError(t, err)
 }
 
 func TestFailedContext(t *testing.T) {
-	user, err := UserFromContext(context.Background())
-	assert.Nil(t, user)
+	t.Parallel()
 
-	if assert.NotNil(t, err) {
-		assert.Equal(t, "context missing github user", err.Error())
-	}
+	user, err := UserFromContext(context.Background())
+	assert.Check(t, is.Nil(user))
+	assert.Error(t, err, "context missing github user")
 }

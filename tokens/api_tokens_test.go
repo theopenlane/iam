@@ -3,16 +3,17 @@ package tokens
 import (
 	"bytes"
 	"encoding/base64"
-	"errors"
 	"strings"
 	"testing"
 
 	"github.com/oklog/ulid/v2"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 const (
-	errCreateKeyringFmt   = "failed to create keyring: %v"
-	errTokenGenerationFmt = "expected token generation to succeed: %v"
+	errCreateKeyring   = "failed to create keyring"
+	errTokenGeneration = "expected token generation to succeed"
 )
 
 func TestNewAPITokenKeyring(t *testing.T) {
@@ -29,59 +30,35 @@ func TestNewAPITokenKeyring(t *testing.T) {
 	}
 
 	keyring, err := NewAPITokenKeyring(key1, key2)
-	if err != nil {
-		t.Fatalf("expected keyring to be created: %v", err)
-	}
+	assert.NilError(t, err, "expected keyring to be created")
 
 	version, err := keyring.CurrentVersion()
-	if err != nil {
-		t.Fatalf("expected current version: %v", err)
-	}
-
-	if version != "v1" {
-		t.Fatalf("expected active version v1, got %s", version)
-	}
+	assert.NilError(t, err, "expected current version")
+	assert.Check(t, is.Equal(version, "v1"), "expected active version v1")
 
 	v2, err := keyring.Get("v2")
-	if err != nil {
-		t.Fatalf("expected to retrieve deprecated key: %v", err)
-	}
+	assert.NilError(t, err, "expected to retrieve deprecated key")
+	assert.Check(t, is.Equal(v2.Status, KeyStatusDeprecated), "expected key v2 to remain deprecated")
 
-	if v2.Status != KeyStatusDeprecated {
-		t.Fatalf("expected key v2 to remain deprecated")
-	}
-
-	if err := keyring.Upsert(APITokenKey{
+	err = keyring.Upsert(APITokenKey{
 		Version: "v3",
 		Secret:  bytes.Repeat([]byte{0x03}, 32),
 		Status:  KeyStatusActive,
-	}); err != nil {
-		t.Fatalf("upsert active key failed: %v", err)
-	}
+	})
+	assert.NilError(t, err, "upsert active key failed")
 
-	if version, err = keyring.CurrentVersion(); err != nil {
-		t.Fatalf("expected current version after upsert: %v", err)
-	}
-
-	if version != "v3" {
-		t.Fatalf("expected active version v3, got %s", version)
-	}
+	version, err = keyring.CurrentVersion()
+	assert.NilError(t, err, "expected current version after upsert")
+	assert.Check(t, is.Equal(version, "v3"), "expected active version v3")
 
 	v1, err := keyring.Get("v1")
-	if err != nil {
-		t.Fatalf("expected to retrieve deprecated key v1: %v", err)
-	}
-
-	if v1.Status != KeyStatusDeprecated {
-		t.Fatalf("expected key v1 to be deprecated after rotation")
-	}
+	assert.NilError(t, err, "expected to retrieve deprecated key v1")
+	assert.Check(t, is.Equal(v1.Status, KeyStatusDeprecated), "expected key v1 to be deprecated after rotation")
 }
 
 func TestNewAPITokenKeyringValidation(t *testing.T) {
 	_, err := NewAPITokenKeyring()
-	if !errors.Is(err, ErrAPITokenNoActiveKey) {
-		t.Fatalf("expected ErrAPITokenNoActiveKey, got %v", err)
-	}
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenNoActiveKey))
 
 	_, err = NewAPITokenKeyring(
 		APITokenKey{
@@ -95,9 +72,7 @@ func TestNewAPITokenKeyringValidation(t *testing.T) {
 			Status:  KeyStatusActive,
 		},
 	)
-	if !errors.Is(err, ErrAPITokenMultipleActiveKeys) {
-		t.Fatalf("expected ErrAPITokenMultipleActiveKeys, got %v", err)
-	}
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenMultipleActiveKeys))
 
 	_, err = NewAPITokenKeyring(
 		APITokenKey{
@@ -106,9 +81,7 @@ func TestNewAPITokenKeyringValidation(t *testing.T) {
 			Status:  KeyStatusActive,
 		},
 	)
-	if !errors.Is(err, ErrAPITokenSecretMissing) {
-		t.Fatalf("expected ErrAPITokenSecretMissing, got %v", err)
-	}
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenSecretMissing))
 
 	_, err = NewAPITokenKeyring(
 		APITokenKey{
@@ -117,9 +90,7 @@ func TestNewAPITokenKeyringValidation(t *testing.T) {
 			Status:  KeyStatusActive,
 		},
 	)
-	if !errors.Is(err, ErrAPITokenMissingKeyVersion) {
-		t.Fatalf("expected ErrAPITokenMissingKeyVersion, got %v", err)
-	}
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenMissingKeyVersion))
 
 	_, err = NewAPITokenKeyring(
 		APITokenKey{
@@ -132,9 +103,7 @@ func TestNewAPITokenKeyringValidation(t *testing.T) {
 			Secret:  bytes.Repeat([]byte{0x02}, 32),
 		},
 	)
-	if !errors.Is(err, ErrAPITokenDuplicateKeyVersion) {
-		t.Fatalf("expected ErrAPITokenDuplicateKeyVersion, got %v", err)
-	}
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenDuplicateKeyVersion))
 
 	_, err = NewAPITokenKeyring(
 		APITokenKey{
@@ -148,9 +117,7 @@ func TestNewAPITokenKeyringValidation(t *testing.T) {
 			Status:  KeyStatusDeprecated,
 		},
 	)
-	if !errors.Is(err, ErrAPITokenNoActiveKey) {
-		t.Fatalf("expected ErrAPITokenNoActiveKey when no key is active, got %v", err)
-	}
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenNoActiveKey), "expected ErrAPITokenNoActiveKey when no key is active")
 }
 
 func TestGenerateAndVerifyAPIToken(t *testing.T) {
@@ -159,9 +126,7 @@ func TestGenerateAndVerifyAPIToken(t *testing.T) {
 		Secret:  bytes.Repeat([]byte{0xAA}, 32),
 		Status:  KeyStatusActive,
 	})
-	if err != nil {
-		t.Fatalf(errCreateKeyringFmt, err)
-	}
+	assert.NilError(t, err, errCreateKeyring)
 
 	tm := &TokenManager{}
 	tm.WithAPITokenKeyring(keyring)
@@ -169,48 +134,22 @@ func TestGenerateAndVerifyAPIToken(t *testing.T) {
 	tm.withAPITokenEntropySource(bytes.NewReader(bytes.Repeat([]byte{0xBB}, 64)))
 
 	token, err := tm.GenerateAPIToken()
-	if err != nil {
-		t.Fatalf(errTokenGenerationFmt, err)
-	}
-
-	if token.TokenID.Compare(ulid.ULID{}) == 0 {
-		t.Fatalf("expected token ID to be set")
-	}
-
-	if token.KeyVersion != "v1" {
-		t.Fatalf("expected key version v1, got %s", token.KeyVersion)
-	}
+	assert.NilError(t, err, errTokenGeneration)
+	assert.Check(t, token.TokenID.Compare(ulid.ULID{}) != 0, "expected token ID to be set")
+	assert.Check(t, is.Equal(token.KeyVersion, "v1"))
 
 	id, secretBytes, err := parseOpaqueTokenWithConfig(token.Value, defaultRuntimeAPITokenConfig())
-	if err != nil {
-		t.Fatalf("expected to parse token: %v", err)
-	}
-
-	if id != token.TokenID {
-		t.Fatalf("expected parsed token ID to match generated ID")
-	}
-
-	if got := opaqueEncoding.EncodeToString(secretBytes); got != token.Secret {
-		t.Fatalf("expected secret to match token, got %s", got)
-	}
+	assert.NilError(t, err, "expected to parse token")
+	assert.Check(t, is.Equal(id, token.TokenID), "expected parsed token ID to match generated ID")
+	assert.Check(t, is.Equal(opaqueEncoding.EncodeToString(secretBytes), token.Secret), "expected secret to match token")
 
 	expected := computeAPITokenDigest(bytes.Repeat([]byte{0xAA}, 32), token.TokenID, secretBytes)
-	if !bytes.Equal(expected, token.SecretDigest) {
-		t.Fatalf("expected digest bytes to be returned for convenience")
-	}
-
-	if gotHash := opaqueEncoding.EncodeToString(expected); gotHash != token.Hash {
-		t.Fatalf("expected stored hash %s to match computed %s", token.Hash, gotHash)
-	}
+	assert.Check(t, is.DeepEqual(token.SecretDigest, expected), "expected digest bytes to be returned for convenience")
+	assert.Check(t, is.Equal(token.Hash, opaqueEncoding.EncodeToString(expected)), "expected stored hash to match computed")
 
 	returnedID, err := tm.VerifyAPIToken(token.Value, token.Hash, token.KeyVersion)
-	if err != nil {
-		t.Fatalf("expected token verification to succeed: %v", err)
-	}
-
-	if returnedID != token.TokenID {
-		t.Fatalf("expected verification to return token ID")
-	}
+	assert.NilError(t, err, "expected token verification to succeed")
+	assert.Check(t, is.Equal(returnedID, token.TokenID), "expected verification to return token ID")
 }
 
 func TestAPITokenCustomFormat(t *testing.T) {
@@ -219,9 +158,7 @@ func TestAPITokenCustomFormat(t *testing.T) {
 		Secret:  bytes.Repeat([]byte{0xAB}, 32),
 		Status:  KeyStatusActive,
 	})
-	if err != nil {
-		t.Fatalf(errCreateKeyringFmt, err)
-	}
+	assert.NilError(t, err, errCreateKeyring)
 
 	tm := &TokenManager{}
 	tm.WithAPITokenKeyring(keyring)
@@ -235,9 +172,7 @@ func TestAPITokenCustomFormat(t *testing.T) {
 	}
 
 	token, err := tm.GenerateAPIToken(options...)
-	if err != nil {
-		t.Fatalf(errTokenGenerationFmt, err)
-	}
+	assert.NilError(t, err, errTokenGeneration)
 
 	runtimeCfg := defaultRuntimeAPITokenConfig()
 
@@ -246,32 +181,17 @@ func TestAPITokenCustomFormat(t *testing.T) {
 			continue
 		}
 
-		if err := opt(&runtimeCfg); err != nil {
-			t.Fatalf("failed applying option: %v", err)
-		}
+		assert.NilError(t, opt(&runtimeCfg), "failed applying option")
 	}
 
 	id, secretBytes, err := parseOpaqueTokenWithConfig(token.Value, runtimeCfg)
-	if err != nil {
-		t.Fatalf("expected custom token to parse: %v", err)
-	}
-
-	if !strings.HasPrefix(token.Value, "ol_") {
-		t.Fatalf("expected custom prefix, got %s", token.Value)
-	}
-
-	if opaqueEncoding.EncodeToString(secretBytes) != token.Secret {
-		t.Fatalf("expected stored secret to remain unchanged")
-	}
+	assert.NilError(t, err, "expected custom token to parse")
+	assert.Check(t, strings.HasPrefix(token.Value, "ol_"), "expected custom prefix, got %s", token.Value)
+	assert.Check(t, is.Equal(opaqueEncoding.EncodeToString(secretBytes), token.Secret), "expected stored secret to remain unchanged")
 
 	returnedID, err := tm.VerifyAPIToken(token.Value, token.Hash, token.KeyVersion, options...)
-	if err != nil {
-		t.Fatalf("verification with custom format failed: %v", err)
-	}
-
-	if returnedID != id {
-		t.Fatalf("expected verification to return custom token ID")
-	}
+	assert.NilError(t, err, "verification with custom format failed")
+	assert.Check(t, is.Equal(returnedID, id), "expected verification to return custom token ID")
 }
 
 func TestAPITokenInvalidOptions(t *testing.T) {
@@ -280,21 +200,17 @@ func TestAPITokenInvalidOptions(t *testing.T) {
 		Secret:  bytes.Repeat([]byte{0x01}, 32),
 		Status:  KeyStatusActive,
 	})
-	if err != nil {
-		t.Fatalf(errCreateKeyringFmt, err)
-	}
+	assert.NilError(t, err, errCreateKeyring)
 
 	tm := &TokenManager{}
 	tm.WithAPITokenKeyring(keyring)
 	tm.WithAPITokenConfig(defaultRuntimeAPITokenConfig())
 
-	if _, err := tm.GenerateAPIToken(WithAPITokenSecretSize(0)); !errors.Is(err, ErrAPITokenSecretSizeInvalid) {
-		t.Fatalf("expected ErrAPITokenSecretSizeInvalid, got %v", err)
-	}
+	_, err = tm.GenerateAPIToken(WithAPITokenSecretSize(0))
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenSecretSizeInvalid))
 
-	if _, err := tm.GenerateAPIToken(WithAPITokenDelimiter("")); !errors.Is(err, ErrAPITokenDelimiterInvalid) {
-		t.Fatalf("expected ErrAPITokenDelimiterInvalid, got %v", err)
-	}
+	_, err = tm.GenerateAPIToken(WithAPITokenDelimiter(""))
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenDelimiterInvalid))
 }
 
 func TestVerifyAPITokenFailures(t *testing.T) {
@@ -303,9 +219,7 @@ func TestVerifyAPITokenFailures(t *testing.T) {
 		Secret:  bytes.Repeat([]byte{0xAA}, 32),
 		Status:  KeyStatusActive,
 	})
-	if err != nil {
-		t.Fatalf(errCreateKeyringFmt, err)
-	}
+	assert.NilError(t, err, errCreateKeyring)
 
 	tm := &TokenManager{}
 	tm.WithAPITokenKeyring(keyring)
@@ -313,26 +227,19 @@ func TestVerifyAPITokenFailures(t *testing.T) {
 	tm.withAPITokenEntropySource(bytes.NewReader(bytes.Repeat([]byte{0xCC}, 32)))
 
 	token, err := tm.GenerateAPIToken()
-	if err != nil {
-		t.Fatalf(errTokenGenerationFmt, err)
-	}
+	assert.NilError(t, err, errTokenGeneration)
 
-	if _, err = tm.VerifyAPIToken(token.Value, token.Hash, "missing"); !errors.Is(err, ErrAPITokenKeyVersionUnknown) {
-		t.Fatalf("expected ErrAPITokenKeyVersionUnknown, got %v", err)
-	}
+	_, err = tm.VerifyAPIToken(token.Value, token.Hash, "missing")
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenKeyVersionUnknown))
 
-	if _, err = tm.VerifyAPIToken("bad-format", token.Hash, token.KeyVersion); !errors.Is(err, ErrAPITokenInvalidFormat) {
-		t.Fatalf("expected ErrAPITokenInvalidFormat, got %v", err)
-	}
+	_, err = tm.VerifyAPIToken("bad-format", token.Hash, token.KeyVersion)
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenInvalidFormat))
 
-	if _, err = tm.VerifyAPIToken(token.Value, "*not-base64*", token.KeyVersion); !errors.Is(err, ErrAPITokenHashInvalid) {
-		t.Fatalf("expected ErrAPITokenHashInvalid, got %v", err)
-	}
+	_, err = tm.VerifyAPIToken(token.Value, "*not-base64*", token.KeyVersion)
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenHashInvalid))
 
 	_, secretBytes, err := parseOpaqueTokenWithConfig(token.Value, defaultRuntimeAPITokenConfig())
-	if err != nil {
-		t.Fatalf("failed to parse token: %v", err)
-	}
+	assert.NilError(t, err, "failed to parse token")
 
 	modified := append([]byte(nil), secretBytes...)
 	modified[0] ^= 0xFF
@@ -340,29 +247,25 @@ func TestVerifyAPITokenFailures(t *testing.T) {
 	cfg := defaultRuntimeAPITokenConfig()
 	invalidValue := token.TokenID.String() + cfg.Delimiter + opaqueEncoding.EncodeToString(modified)
 
-	if _, err = tm.VerifyAPIToken(invalidValue, token.Hash, token.KeyVersion); !errors.Is(err, ErrAPITokenVerificationFailed) {
-		t.Fatalf("expected ErrAPITokenVerificationFailed, got %v", err)
-	}
+	_, err = tm.VerifyAPIToken(invalidValue, token.Hash, token.KeyVersion)
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenVerificationFailed))
 
-	if err := keyring.Upsert(APITokenKey{
+	err = keyring.Upsert(APITokenKey{
 		Version: "v2",
 		Secret:  bytes.Repeat([]byte{0xDD}, 32),
 		Status:  KeyStatusActive,
-	}); err != nil {
-		t.Fatalf("failed to promote new active key: %v", err)
-	}
+	})
+	assert.NilError(t, err, "failed to promote new active key")
 
-	if err := keyring.Upsert(APITokenKey{
+	err = keyring.Upsert(APITokenKey{
 		Version: token.KeyVersion,
 		Secret:  bytes.Repeat([]byte{0xAA}, 32),
 		Status:  KeyStatusRevoked,
-	}); err != nil {
-		t.Fatalf("failed to revoke previous key: %v", err)
-	}
+	})
+	assert.NilError(t, err, "failed to revoke previous key")
 
-	if _, err = tm.VerifyAPIToken(token.Value, token.Hash, token.KeyVersion); !errors.Is(err, ErrAPITokenKeyRevoked) {
-		t.Fatalf("expected ErrAPITokenKeyRevoked, got %v", err)
-	}
+	_, err = tm.VerifyAPIToken(token.Value, token.Hash, token.KeyVersion)
+	assert.Check(t, is.ErrorIs(err, ErrAPITokenKeyRevoked))
 }
 
 func TestHashAPITokenComponents(t *testing.T) {
@@ -371,9 +274,7 @@ func TestHashAPITokenComponents(t *testing.T) {
 		Secret:  bytes.Repeat([]byte{0xAA}, 32),
 		Status:  KeyStatusActive,
 	})
-	if err != nil {
-		t.Fatalf(errCreateKeyringFmt, err)
-	}
+	assert.NilError(t, err, errCreateKeyring)
 
 	tm := &TokenManager{}
 	tm.WithAPITokenKeyring(keyring)
@@ -381,48 +282,32 @@ func TestHashAPITokenComponents(t *testing.T) {
 	tm.withAPITokenEntropySource(bytes.NewReader(bytes.Repeat([]byte{0xDD}, 32)))
 
 	token, err := tm.GenerateAPIToken()
-	if err != nil {
-		t.Fatalf(errTokenGenerationFmt, err)
-	}
+	assert.NilError(t, err, errTokenGeneration)
 
-	if err := keyring.Upsert(APITokenKey{
+	err = keyring.Upsert(APITokenKey{
 		Version: "v2",
 		Secret:  bytes.Repeat([]byte{0xEE}, 32),
 		Status:  KeyStatusActive,
-	}); err != nil {
-		t.Fatalf("failed to rotate key: %v", err)
-	}
+	})
+	assert.NilError(t, err, "failed to rotate key")
 
 	newHash, err := tm.HashAPITokenComponents(token.TokenID, token.Secret, "v2")
-	if err != nil {
-		t.Fatalf("expected rehash to succeed: %v", err)
-	}
+	assert.NilError(t, err, "expected rehash to succeed")
+	assert.Check(t, newHash != "", "expected new hash to be returned")
 
-	if len(newHash) == 0 {
-		t.Fatalf("expected new hash to be returned")
-	}
-
-	if _, err = tm.VerifyAPIToken(token.Value, newHash, "v2"); err != nil {
-		t.Fatalf("expected verification with rotated key to succeed: %v", err)
-	}
+	_, err = tm.VerifyAPIToken(token.Value, newHash, "v2")
+	assert.NilError(t, err, "expected verification with rotated key to succeed")
 }
 
 func TestParseAPITokenID(t *testing.T) {
 	keyring, err := NewAPITokenKeyring(APITokenKey{Version: "v1", Secret: make([]byte, MinAPITokenSecretLength), Status: KeyStatusActive})
-	if err != nil {
-		t.Fatalf(errCreateKeyringFmt, err)
-	}
+	assert.NilError(t, err, errCreateKeyring)
 
 	tm := (&TokenManager{}).WithAPITokenKeyring(keyring)
 
 	generated, err := tm.GenerateAPIToken(WithAPITokenPrefix("tst_"))
-	if err != nil {
-		t.Fatalf(errTokenGenerationFmt, err)
-	}
-
-	if len(generated.Secret)%4 == 0 {
-		t.Fatalf("expected the encoded secret to carry padding bits")
-	}
+	assert.NilError(t, err, errTokenGeneration)
+	assert.Assert(t, len(generated.Secret)%4 != 0, "expected the encoded secret to carry padding bits")
 
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
@@ -447,20 +332,13 @@ func TestParseAPITokenID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			id, err := tm.ParseAPITokenID(tc.value, WithAPITokenPrefix(tc.prefix))
 			if tc.wantErr != nil {
-				if !errors.Is(err, tc.wantErr) {
-					t.Fatalf("expected %v, got %v", tc.wantErr, err)
-				}
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 
 				return
 			}
 
-			if err != nil {
-				t.Fatalf("expected parse to succeed: %v", err)
-			}
-
-			if id != tc.wantID {
-				t.Fatalf("expected id %v, got %v", tc.wantID, id)
-			}
+			assert.NilError(t, err, "expected parse to succeed")
+			assert.Check(t, is.Equal(id, tc.wantID))
 		})
 	}
 }
@@ -473,66 +351,49 @@ func TestLoadAPITokenKeyringFromEnv(t *testing.T) {
 	t.Setenv("IAM_API_TOKEN_KEY_v2", secretDeprecated)
 
 	keyring, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix)
-	if err != nil {
-		t.Fatalf("expected keyring to load from env: %v", err)
-	}
+	assert.NilError(t, err, "expected keyring to load from env")
 
 	version, err := keyring.CurrentVersion()
-	if err != nil {
-		t.Fatalf("failed to get current version: %v", err)
-	}
-
-	if version != "v1" {
-		t.Fatalf("expected active version from env to be v1, got %s", version)
-	}
+	assert.NilError(t, err, "failed to get current version")
+	assert.Check(t, is.Equal(version, "v1"), "expected active version from env to be v1")
 
 	v2, err := keyring.Get("v2")
-	if err != nil {
-		t.Fatalf("expected to retrieve deprecated key: %v", err)
-	}
-
-	if v2.Status != KeyStatusDeprecated {
-		t.Fatalf("expected key v2 to be deprecated, got %s", v2.Status)
-	}
+	assert.NilError(t, err, "expected to retrieve deprecated key")
+	assert.Check(t, is.Equal(v2.Status, KeyStatusDeprecated), "expected key v2 to be deprecated")
 }
 
 func TestLoadAPITokenKeyringFromEnvErrors(t *testing.T) {
 	t.Run("prefix required", func(t *testing.T) {
-		if _, err := LoadAPITokenKeyringFromEnv(""); !errors.Is(err, ErrAPITokenEnvPrefixRequired) {
-			t.Fatalf("expected ErrAPITokenEnvPrefixRequired, got %v", err)
-		}
+		_, err := LoadAPITokenKeyringFromEnv("")
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenEnvPrefixRequired))
 	})
 
 	t.Run("no keys found", func(t *testing.T) {
-		if _, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix); !errors.Is(err, ErrAPITokenNoKeysFound) {
-			t.Fatalf("expected ErrAPITokenNoKeysFound, got %v", err)
-		}
+		_, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix)
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenNoKeysFound))
 	})
 
 	t.Run("invalid status", func(t *testing.T) {
 		secret := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x30}, 32))
 		t.Setenv("IAM_API_TOKEN_KEY_v1", "unknown:"+secret)
 
-		if _, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix); !errors.Is(err, ErrAPITokenInvalidStatus) {
-			t.Fatalf("expected ErrAPITokenInvalidStatus, got %v", err)
-		}
+		_, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix)
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenInvalidStatus))
 	})
 
 	t.Run("invalid secret", func(t *testing.T) {
 		t.Setenv("IAM_API_TOKEN_KEY_v1", "active:!!!")
 
-		if _, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix); !errors.Is(err, ErrAPITokenSecretInvalid) {
-			t.Fatalf("expected ErrAPITokenSecretInvalid, got %v", err)
-		}
+		_, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix)
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenSecretInvalid))
 	})
 
 	t.Run("missing version suffix", func(t *testing.T) {
 		secret := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x40}, 32))
 		t.Setenv(DefaultAPITokenEnvPrefix, "active:"+secret)
 
-		if _, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix); !errors.Is(err, ErrAPITokenVersionFromEnvMissing) {
-			t.Fatalf("expected ErrAPITokenVersionFromEnvMissing, got %v", err)
-		}
+		_, err := LoadAPITokenKeyringFromEnv(DefaultAPITokenEnvPrefix)
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenVersionFromEnvMissing))
 	})
 }
 
@@ -551,35 +412,22 @@ func TestNewAPITokenKeyringFromConfig(t *testing.T) {
 	}
 
 	keyring, err := NewAPITokenKeyringFromConfig(cfg)
-	if err != nil {
-		t.Fatalf("expected keyring from config: %v", err)
-	}
+	assert.NilError(t, err, "expected keyring from config")
 
 	version, err := keyring.CurrentVersion()
-	if err != nil {
-		t.Fatalf("failed to get active version: %v", err)
-	}
-
-	if version != "2025-01" {
-		t.Fatalf("expected active version 2025-01, got %s", version)
-	}
+	assert.NilError(t, err, "failed to get active version")
+	assert.Check(t, is.Equal(version, "2025-01"))
 
 	deprecated, err := keyring.Get("2024-10")
-	if err != nil {
-		t.Fatalf("expected to get deprecated key: %v", err)
-	}
-
-	if deprecated.Status != KeyStatusDeprecated {
-		t.Fatalf("expected key 2024-10 to be deprecated, got %s", deprecated.Status)
-	}
+	assert.NilError(t, err, "expected to get deprecated key")
+	assert.Check(t, is.Equal(deprecated.Status, KeyStatusDeprecated))
 }
 
 func TestNewAPITokenKeyringFromConfigErrors(t *testing.T) {
 	t.Run("no keys", func(t *testing.T) {
 		cfg := APITokenConfig{}
-		if _, err := NewAPITokenKeyringFromConfig(cfg); !errors.Is(err, ErrAPITokenNoKeysFound) {
-			t.Fatalf("expected ErrAPITokenNoKeysFound, got %v", err)
-		}
+		_, err := NewAPITokenKeyringFromConfig(cfg)
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenNoKeysFound))
 	})
 
 	t.Run("invalid status", func(t *testing.T) {
@@ -592,9 +440,8 @@ func TestNewAPITokenKeyringFromConfigErrors(t *testing.T) {
 			},
 		}
 
-		if _, err := NewAPITokenKeyringFromConfig(cfg); !errors.Is(err, ErrAPITokenInvalidStatus) {
-			t.Fatalf("expected ErrAPITokenInvalidStatus, got %v", err)
-		}
+		_, err := NewAPITokenKeyringFromConfig(cfg)
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenInvalidStatus))
 	})
 
 	t.Run("invalid secret", func(t *testing.T) {
@@ -607,9 +454,8 @@ func TestNewAPITokenKeyringFromConfigErrors(t *testing.T) {
 			},
 		}
 
-		if _, err := NewAPITokenKeyringFromConfig(cfg); !errors.Is(err, ErrAPITokenSecretInvalid) {
-			t.Fatalf("expected ErrAPITokenSecretInvalid, got %v", err)
-		}
+		_, err := NewAPITokenKeyringFromConfig(cfg)
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenSecretInvalid))
 	})
 
 	t.Run("missing version", func(t *testing.T) {
@@ -622,23 +468,16 @@ func TestNewAPITokenKeyringFromConfigErrors(t *testing.T) {
 			},
 		}
 
-		if _, err := NewAPITokenKeyringFromConfig(cfg); !errors.Is(err, ErrAPITokenMissingKeyVersion) {
-			t.Fatalf("expected ErrAPITokenMissingKeyVersion, got %v", err)
-		}
+		_, err := NewAPITokenKeyringFromConfig(cfg)
+		assert.Check(t, is.ErrorIs(err, ErrAPITokenMissingKeyVersion))
 	})
 }
 
 func TestGenerateAPITokenKeyMaterial(t *testing.T) {
 	version, secret, err := GenerateAPITokenKeyMaterial()
-	if err != nil {
-		t.Fatalf("expected key material generation to succeed: %v", err)
-	}
+	assert.NilError(t, err, "expected key material generation to succeed")
+	assert.Check(t, is.Len(secret, DefaultAPITokenSecretSize))
 
-	if len(secret) != DefaultAPITokenSecretSize {
-		t.Fatalf("expected secret size %d, got %d", DefaultAPITokenSecretSize, len(secret))
-	}
-
-	if _, err := ulid.Parse(version); err != nil {
-		t.Fatalf("expected version to be ULID-compatible, got %s: %v", version, err)
-	}
+	_, err = ulid.Parse(version)
+	assert.NilError(t, err, "expected version to be ULID-compatible, got %s", version)
 }

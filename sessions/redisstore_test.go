@@ -2,24 +2,22 @@ package sessions_test
 
 import (
 	"context"
-	"log"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/utils/ulids"
 
 	"github.com/theopenlane/iam/sessions"
 )
 
-var (
-	mr *miniredis.Miniredis
-)
-
 func TestExists(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name   string
 		userID string
@@ -39,23 +37,27 @@ func TestExists(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rc := newRedisClient()
+			t.Parallel()
+
+			rc, _ := newRedisClient(t)
 			ps := sessions.NewStore(rc)
 
 			sessionID := sessions.GenerateSessionID()
 			if tc.exists == int64(1) {
 				err := ps.StoreSession(context.Background(), sessionID, tc.userID)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 			}
 
 			exists, err := ps.Exists(context.Background(), sessionID)
-			assert.NoError(t, err)
-			assert.Equal(t, tc.exists, exists)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(exists, tc.exists))
 		})
 	}
 }
 
 func TestGetSession(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name    string
 		userID  string
@@ -77,29 +79,33 @@ func TestGetSession(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rc := newRedisClient()
+			t.Parallel()
+
+			rc, _ := newRedisClient(t)
 			ps := sessions.NewStore(rc)
 
 			if tc.exists {
 				// store session in redis if the test expects it
 				err := ps.StoreSession(context.Background(), tc.session, tc.userID)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 			}
 
 			// get stored value from redis
 			value, err := ps.GetSession(context.Background(), tc.session)
 
 			if tc.exists {
-				assert.NoError(t, err)
-				assert.Equal(t, tc.userID, value)
+				assert.NilError(t, err)
+				assert.Check(t, is.Equal(value, tc.userID))
 			} else {
-				assert.Error(t, err)
+				assert.Assert(t, err != nil)
 			}
 		})
 	}
 }
 
 func TestStoreSessionWithExpiration(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name    string
 		userID  string
@@ -116,26 +122,30 @@ func TestStoreSessionWithExpiration(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rc := newRedisClient()
+			t.Parallel()
+
+			rc, mr := newRedisClient(t)
 			ps := sessions.NewStore(rc)
 
 			err := ps.StoreSessionWithExpiration(context.Background(), tc.session, tc.userID, tc.ttl)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			sessionID, err := ps.GetSession(context.Background(), tc.session)
-			assert.NoError(t, err)
-			assert.NotEmpty(t, sessionID)
+			assert.NilError(t, err)
+			assert.Check(t, sessionID != "")
 
 			// wait for the session to expire
 			mr.FastForward(tc.ttl)
 			sessionID, err = ps.GetSession(context.Background(), tc.session)
-			assert.Error(t, err)
-			assert.Empty(t, sessionID)
+			assert.Assert(t, err != nil)
+			assert.Check(t, is.Equal(sessionID, ""))
 		})
 	}
 }
 
 func TestDeleteSession(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name    string
 		userID  string
@@ -157,32 +167,31 @@ func TestDeleteSession(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rc := newRedisClient()
+			t.Parallel()
+
+			rc, _ := newRedisClient(t)
 			ps := sessions.NewStore(rc)
 
 			if tc.exists {
 				err := ps.StoreSession(context.Background(), tc.session, tc.userID)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 			}
 
 			err := ps.DeleteSession(context.Background(), tc.userID)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 }
 
-func newRedisClient() *redis.Client {
-	var err error
+func newRedisClient(t *testing.T) (*redis.Client, *miniredis.Miniredis) {
+	t.Helper()
 
-	mr, err = miniredis.Run()
-	if err != nil {
-		log.Fatalf("an error '%s' was not expected when opening a stub database connection", err)
-	}
+	mr := miniredis.RunT(t)
 
 	client := redis.NewClient(&redis.Options{
 		Addr:            mr.Addr(),
 		DisableIdentity: true,
 	})
 
-	return client
+	return client, mr
 }

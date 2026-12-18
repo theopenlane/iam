@@ -8,26 +8,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	echo "github.com/theopenlane/echox"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/sessions"
 )
 
 func TestNewSessionConfig(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
 	config := sessions.NewSessionConfig(cs)
 
-	assert.NotNil(t, config.SessionManager)
-	assert.NotNil(t, config.Skipper)
-	assert.Nil(t, config.RedisClient)
-	assert.Nil(t, config.RedisStore)
+	assert.Check(t, config.SessionManager != nil)
+	assert.Check(t, config.Skipper != nil)
+	assert.Check(t, is.Nil(config.RedisClient))
+	assert.Check(t, is.Nil(config.RedisStore))
 }
 
 func TestNewSessionConfig_WithOptions(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -50,10 +54,10 @@ func TestNewSessionConfig_WithOptions(t *testing.T) {
 		sessions.WithMaxAge(7200),
 	)
 
-	assert.NotNil(t, config.SessionManager)
-	assert.NotNil(t, config.Skipper)
-	assert.NotNil(t, config.CookieConfig)
-	assert.Equal(t, 7200, config.CookieConfig.MaxAge)
+	assert.Check(t, config.SessionManager != nil)
+	assert.Check(t, config.Skipper != nil)
+	assert.Check(t, config.CookieConfig != nil)
+	assert.Check(t, is.Equal(config.CookieConfig.MaxAge, 7200))
 
 	// Test that skipper function is set
 	e := echo.New()
@@ -62,15 +66,17 @@ func TestNewSessionConfig_WithOptions(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	result := config.Skipper(c)
-	assert.False(t, result)
-	assert.True(t, skipperCalled)
+	assert.Check(t, !result)
+	assert.Check(t, skipperCalled)
 
 	// Test before function
 	config.BeforeFunc(c)
-	assert.True(t, beforeCalled)
+	assert.Check(t, beforeCalled)
 }
 
 func TestWithSkipperFunc(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -88,11 +94,13 @@ func TestWithSkipperFunc(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	result := config.Skipper(c)
-	assert.True(t, result)
-	assert.True(t, called)
+	assert.Check(t, result)
+	assert.Check(t, called)
 }
 
 func TestWithBeforeFunc(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -109,20 +117,24 @@ func TestWithBeforeFunc(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	config.BeforeFunc(c)
-	assert.True(t, called)
+	assert.Check(t, called)
 }
 
 func TestWithMaxAge(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
 	config := sessions.NewSessionConfig(cs, sessions.WithMaxAge(7200))
 
-	assert.NotNil(t, config.CookieConfig)
-	assert.Equal(t, 7200, config.CookieConfig.MaxAge)
+	assert.Check(t, config.CookieConfig != nil)
+	assert.Check(t, is.Equal(config.CookieConfig.MaxAge, 7200))
 }
 
 func TestLoadAndSave(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](&sessions.CookieConfig{
 		Name:     "test-session",
 		MaxAge:   3600,
@@ -134,10 +146,12 @@ func TestLoadAndSave(t *testing.T) {
 	// Create middleware
 	middleware := sessions.LoadAndSave(cs)
 
-	assert.NotNil(t, middleware)
+	assert.Check(t, middleware != nil)
 }
 
 func TestLoadAndSaveWithConfig_Skipped(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -160,12 +174,14 @@ func TestLoadAndSaveWithConfig_Skipped(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	err := middleware(handler)(c)
-	assert.NoError(t, err)
-	assert.True(t, handlerCalled)
-	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.NilError(t, err)
+	assert.Check(t, handlerCalled)
+	assert.Check(t, is.Equal(rec.Code, http.StatusOK))
 }
 
 func TestLoadAndSaveWithConfig_MissingSession(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](&sessions.CookieConfig{
 		Name:     "test-session",
 		MaxAge:   3600,
@@ -192,10 +208,12 @@ func TestLoadAndSaveWithConfig_MissingSession(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	err := middleware(handler)(c)
-	assert.Error(t, err)
+	assert.Assert(t, err != nil)
 }
 
 func TestLoadAndSaveWithConfig_DefaultSkipper(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -221,15 +239,18 @@ func TestLoadAndSaveWithConfig_DefaultSkipper(t *testing.T) {
 
 	// Should not skip (default skipper returns false)
 	err := middleware(handler)(c)
-	assert.Error(t, err) // Will error due to missing session, but not skipped
+	assert.Assert(t, err != nil) // Will error due to missing session, but not skipped
 }
 
 func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
+	t.Parallel()
+
 	const userID = "user-123"
 
 	t.Run("mints a session for the resolved user when the request carries none", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		sc.FallbackUserID = func(context.Context) (string, bool) { return userID, true }
 
@@ -238,7 +259,7 @@ func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
 		e := echo.New()
 		handler := func(c echo.Context) error {
 			_, err := sessions.SessionToken(c.Request().Context())
-			require.NoError(t, err)
+			assert.NilError(t, err)
 
 			return c.String(http.StatusOK, "ok")
 		}
@@ -248,20 +269,21 @@ func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
 		c := e.NewContext(req, rec)
 
 		err := middleware(handler)(c)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(rec.Code, http.StatusOK))
 
 		cookies := sessionCookies(rec, sc.CookieConfig.Name)
-		require.Len(t, cookies, 1)
+		assert.Assert(t, is.Len(cookies, 1))
 
 		stored, err := sc.RedisStore.GetSession(context.Background(), sessionIDFromCookie(t, sc, cookies[0]))
-		require.NoError(t, err)
-		assert.Equal(t, userID, stored)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(stored, userID))
 	})
 
 	t.Run("replaces a session the store no longer holds", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		sc.FallbackUserID = func(context.Context) (string, bool) { return userID, true }
 
@@ -270,7 +292,7 @@ func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
 		mr.FlushAll()
 
 		stale, err := sc.SessionManager.Get(req, sc.CookieConfig.Name)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		staleID := sc.SessionManager.GetSessionIDFromCookie(stale)
 
@@ -285,17 +307,18 @@ func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
 		c := e.NewContext(req, rec)
 
 		err = middleware(handler)(c)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(rec.Code, http.StatusOK))
 
 		cookies := sessionCookies(rec, sc.CookieConfig.Name)
-		require.Len(t, cookies, 1)
-		assert.NotEqual(t, staleID, sessionIDFromCookie(t, sc, cookies[0]))
+		assert.Assert(t, is.Len(cookies, 1))
+		assert.Check(t, staleID != sessionIDFromCookie(t, sc, cookies[0]))
 	})
 
 	t.Run("marks the minted response as uncacheable", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		sc.FallbackUserID = func(context.Context) (string, bool) { return userID, true }
 
@@ -310,14 +333,15 @@ func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		require.NoError(t, middleware(handler)(c))
-		assert.Equal(t, `no-cache="Set-Cookie"`, rec.Header().Get("Cache-Control"))
-		assert.Equal(t, "Cookie", rec.Header().Get("Vary"))
+		assert.NilError(t, middleware(handler)(c))
+		assert.Check(t, is.Equal(rec.Header().Get("Cache-Control"), `no-cache="Set-Cookie"`))
+		assert.Check(t, is.Equal(rec.Header().Get("Vary"), "Cookie"))
 	})
 
 	t.Run("rejects the request when the fallback reports an empty user", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		sc.FallbackUserID = func(context.Context) (string, bool) { return "", true }
 
@@ -333,14 +357,15 @@ func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
 		c := e.NewContext(req, rec)
 
 		err := middleware(handler)(c)
-		assert.ErrorIs(t, err, sessions.ErrInvalidSession)
-		assert.Equal(t, http.StatusUnauthorized, rec.Code)
-		assert.Empty(t, sessionCookies(rec, sc.CookieConfig.Name))
+		assert.Check(t, is.ErrorIs(err, sessions.ErrInvalidSession))
+		assert.Check(t, is.Equal(rec.Code, http.StatusUnauthorized))
+		assert.Check(t, is.Len(sessionCookies(rec, sc.CookieConfig.Name), 0))
 	})
 
 	t.Run("sets no cookie when the store rejects the minted session", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		sc.FallbackUserID = func(context.Context) (string, bool) { return userID, true }
 		sc.RedisStore = failingStoreSession{sc.RedisStore}
@@ -357,14 +382,15 @@ func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
 		c := e.NewContext(req, rec)
 
 		err := middleware(handler)(c)
-		assert.ErrorIs(t, err, sessions.ErrInvalidSession)
-		assert.Equal(t, http.StatusUnauthorized, rec.Code)
-		assert.Empty(t, sessionCookies(rec, sc.CookieConfig.Name))
+		assert.Check(t, is.ErrorIs(err, sessions.ErrInvalidSession))
+		assert.Check(t, is.Equal(rec.Code, http.StatusUnauthorized))
+		assert.Check(t, is.Len(sessionCookies(rec, sc.CookieConfig.Name), 0))
 	})
 
 	t.Run("rejects the request when the fallback reports no user", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		sc.FallbackUserID = func(context.Context) (string, bool) { return "", false }
 
@@ -383,9 +409,9 @@ func TestLoadAndSaveWithConfig_FallbackUserID(t *testing.T) {
 		c := e.NewContext(req, rec)
 
 		err := middleware(handler)(c)
-		assert.ErrorIs(t, err, sessions.ErrInvalidSession)
-		assert.Equal(t, http.StatusUnauthorized, rec.Code)
-		assert.False(t, handlerCalled)
+		assert.Check(t, is.ErrorIs(err, sessions.ErrInvalidSession))
+		assert.Check(t, is.Equal(rec.Code, http.StatusUnauthorized))
+		assert.Check(t, !handlerCalled)
 	})
 }
 
@@ -410,7 +436,7 @@ func sessionIDFromCookie(t *testing.T, sc sessions.SessionConfig, cookie *http.C
 	req.AddCookie(cookie)
 
 	session, err := sc.SessionManager.Get(req, sc.CookieConfig.Name)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	return sc.SessionManager.GetSessionIDFromCookie(session)
 }
@@ -439,8 +465,8 @@ func requestWithCraftedSession(t *testing.T, sc sessions.SessionConfig, sm sessi
 	session.Set(id, values)
 
 	rec := httptest.NewRecorder()
-	require.NoError(t, sm.Save(rec, session))
-	require.NoError(t, sc.RedisStore.StoreSessionWithExpiration(context.Background(), id, userID, time.Hour))
+	assert.NilError(t, sm.Save(rec, session))
+	assert.NilError(t, sc.RedisStore.StoreSessionWithExpiration(context.Background(), id, userID, time.Hour))
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	for _, c := range rec.Result().Cookies() {
@@ -458,19 +484,22 @@ func cookieSessionValues(t *testing.T, sc sessions.SessionConfig, cookie *http.C
 	req.AddCookie(cookie)
 
 	session, err := sc.SessionManager.Get(req, sc.CookieConfig.Name)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	return sc.SessionManager.GetSessionDataFromCookie(session).(map[string]any)
 }
 
 func TestLoadAndSaveWithConfig_Lifecycle(t *testing.T) {
+	t.Parallel()
+
 	const userID = "user-123"
 
 	ok := func(c echo.Context) error { return c.String(http.StatusOK, "ok") }
 
 	t.Run("slides a recently renewed session without changing its id", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		req := requestWithSessionCookie(t, sc, userID)
 		id := sessionIDFromCookie(t, sc, req.Cookies()[0])
@@ -480,17 +509,18 @@ func TestLoadAndSaveWithConfig_Lifecycle(t *testing.T) {
 		before := mr.TTL(id)
 
 		rec := httptest.NewRecorder()
-		require.NoError(t, sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec)))
+		assert.NilError(t, sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec)))
 
 		cookies := sessionCookies(rec, sc.CookieConfig.Name)
-		require.Len(t, cookies, 1)
-		assert.Equal(t, id, sessionIDFromCookie(t, sc, cookies[0]))
-		assert.Greater(t, mr.TTL(id), before)
+		assert.Assert(t, is.Len(cookies, 1))
+		assert.Check(t, is.Equal(sessionIDFromCookie(t, sc, cookies[0]), id))
+		assert.Check(t, mr.TTL(id) > before)
 	})
 
 	t.Run("renews the session id after the renewal interval", func(t *testing.T) {
+		t.Parallel()
+
 		sc, sm, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		created := time.Now().Add(-time.Hour).Unix()
 		req, id := requestWithCraftedSession(t, sc, sm, userID, map[string]any{
@@ -499,26 +529,30 @@ func TestLoadAndSaveWithConfig_Lifecycle(t *testing.T) {
 		})
 
 		rec := httptest.NewRecorder()
-		require.NoError(t, sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec)))
+		assert.NilError(t, sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec)))
 
 		cookies := sessionCookies(rec, sc.CookieConfig.Name)
-		require.Len(t, cookies, 1)
-		assert.NotEqual(t, id, sessionIDFromCookie(t, sc, cookies[0]))
+		assert.Assert(t, is.Len(cookies, 1))
+		assert.Check(t, id != sessionIDFromCookie(t, sc, cookies[0]))
 
 		values := cookieSessionValues(t, sc, cookies[0])
-		assert.Equal(t, created, values[sessions.CreatedAtKey])
-		assert.Greater(t, values[sessions.RenewedAtKey], created)
+		assert.Check(t, is.Equal(values[sessions.CreatedAtKey], created))
 
-		assert.Positive(t, mr.TTL(id))
-		assert.LessOrEqual(t, mr.TTL(id), sc.RenewalGrace)
+		renewedAt, ok := values[sessions.RenewedAtKey].(int64)
+		assert.Check(t, ok)
+		assert.Check(t, renewedAt > created)
+
+		assert.Check(t, mr.TTL(id) > 0)
+		assert.Check(t, mr.TTL(id) <= sc.RenewalGrace)
 
 		mr.FastForward(sc.RenewalGrace + time.Second)
-		assert.False(t, mr.Exists(id))
+		assert.Check(t, !mr.Exists(id))
 	})
 
 	t.Run("renews on every request when the renewal interval is zero", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		sc.RenewalInterval = 0
 
@@ -526,16 +560,17 @@ func TestLoadAndSaveWithConfig_Lifecycle(t *testing.T) {
 		id := sessionIDFromCookie(t, sc, req.Cookies()[0])
 
 		rec := httptest.NewRecorder()
-		require.NoError(t, sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec)))
+		assert.NilError(t, sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec)))
 
 		cookies := sessionCookies(rec, sc.CookieConfig.Name)
-		require.Len(t, cookies, 1)
-		assert.NotEqual(t, id, sessionIDFromCookie(t, sc, cookies[0]))
+		assert.Assert(t, is.Len(cookies, 1))
+		assert.Check(t, id != sessionIDFromCookie(t, sc, cookies[0]))
 	})
 
 	t.Run("rejects a session past its absolute timeout and deletes it", func(t *testing.T) {
+		t.Parallel()
+
 		sc, sm, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		req, id := requestWithCraftedSession(t, sc, sm, userID, map[string]any{
 			sessions.CreatedAtKey: time.Now().Add(-sc.AbsoluteTimeout - time.Minute).Unix(),
@@ -544,40 +579,43 @@ func TestLoadAndSaveWithConfig_Lifecycle(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		err := sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec))
-		assert.ErrorIs(t, err, sessions.ErrSessionExpired)
-		assert.Equal(t, http.StatusUnauthorized, rec.Code)
-		assert.False(t, mr.Exists(id))
+		assert.Check(t, is.ErrorIs(err, sessions.ErrSessionExpired))
+		assert.Check(t, is.Equal(rec.Code, http.StatusUnauthorized))
+		assert.Check(t, !mr.Exists(id))
 	})
 
 	t.Run("rejects a legacy session without a created time", func(t *testing.T) {
+		t.Parallel()
+
 		sc, sm, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		req, id := requestWithCraftedSession(t, sc, sm, userID, map[string]any{})
 
 		rec := httptest.NewRecorder()
 		err := sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec))
-		assert.ErrorIs(t, err, sessions.ErrSessionExpired)
-		assert.Equal(t, http.StatusUnauthorized, rec.Code)
-		assert.False(t, mr.Exists(id))
+		assert.Check(t, is.ErrorIs(err, sessions.ErrSessionExpired))
+		assert.Check(t, is.Equal(rec.Code, http.StatusUnauthorized))
+		assert.Check(t, !mr.Exists(id))
 	})
 
 	t.Run("caps the store ttl at the absolute timeout", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		sc.AbsoluteTimeout = 10 * time.Minute
 
 		req := requestWithSessionCookie(t, sc, userID)
 		id := sessionIDFromCookie(t, sc, req.Cookies()[0])
 
-		assert.Positive(t, mr.TTL(id))
-		assert.LessOrEqual(t, mr.TTL(id), sc.AbsoluteTimeout)
+		assert.Check(t, mr.TTL(id) > 0)
+		assert.Check(t, mr.TTL(id) <= sc.AbsoluteTimeout)
 	})
 
 	t.Run("does not re-mint a session the handler destroyed", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		sc.RenewalInterval = 0
 
@@ -585,21 +623,22 @@ func TestLoadAndSaveWithConfig_Lifecycle(t *testing.T) {
 		rec := httptest.NewRecorder()
 
 		err := sessions.LoadAndSaveWithConfig(sc)(func(c echo.Context) error {
-			require.NoError(t, sc.DestroySession(c.Request().Context(), c.Response(), c.Request()))
+			assert.NilError(t, sc.DestroySession(c.Request().Context(), c.Response(), c.Request()))
 
 			return c.NoContent(http.StatusNoContent)
 		})(echo.New().NewContext(req, rec))
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		cookies := sessionCookies(rec, sc.CookieConfig.Name)
-		require.Len(t, cookies, 1)
-		assert.Negative(t, cookies[0].MaxAge)
-		assert.Empty(t, mr.Keys())
+		assert.Assert(t, is.Len(cookies, 1))
+		assert.Check(t, cookies[0].MaxAge < 0)
+		assert.Check(t, is.Len(mr.Keys(), 0))
 	})
 
 	t.Run("keeps the current session when the store rejects a reissue", func(t *testing.T) {
+		t.Parallel()
+
 		sc, sm, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		req, id := requestWithCraftedSession(t, sc, sm, userID, map[string]any{
 			sessions.CreatedAtKey: time.Now().Add(-time.Hour).Unix(),
@@ -611,22 +650,19 @@ func TestLoadAndSaveWithConfig_Lifecycle(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 
-		var err error
+		err := sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec))
+		assert.NilError(t, err)
 
-		require.NotPanics(t, func() {
-			err = sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec))
-		})
-		require.NoError(t, err)
-
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Empty(t, sessionCookies(rec, sc.CookieConfig.Name))
-		assert.True(t, mr.Exists(id))
-		assert.Equal(t, before, mr.TTL(id))
+		assert.Check(t, is.Equal(rec.Code, http.StatusOK))
+		assert.Check(t, is.Len(sessionCookies(rec, sc.CookieConfig.Name), 0))
+		assert.Check(t, mr.Exists(id))
+		assert.Check(t, is.Equal(mr.TTL(id), before))
 	})
 
 	t.Run("keeps the current session when the store rejects an idle extension", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		req := requestWithSessionCookie(t, sc, userID)
 		id := sessionIDFromCookie(t, sc, req.Cookies()[0])
@@ -636,16 +672,12 @@ func TestLoadAndSaveWithConfig_Lifecycle(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 
-		var err error
+		err := sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec))
+		assert.NilError(t, err)
 
-		require.NotPanics(t, func() {
-			err = sessions.LoadAndSaveWithConfig(sc)(ok)(echo.New().NewContext(req, rec))
-		})
-		require.NoError(t, err)
-
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Empty(t, sessionCookies(rec, sc.CookieConfig.Name))
-		assert.True(t, mr.Exists(id))
-		assert.Equal(t, before, mr.TTL(id))
+		assert.Check(t, is.Equal(rec.Code, http.StatusOK))
+		assert.Check(t, is.Len(sessionCookies(rec, sc.CookieConfig.Name), 0))
+		assert.Check(t, mr.Exists(id))
+		assert.Check(t, is.Equal(mr.TTL(id), before))
 	})
 }

@@ -4,10 +4,13 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestOAuthErrorError(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		err  *OAuthError
@@ -19,12 +22,16 @@ func TestOAuthErrorError(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, tc.err.Error())
+			t.Parallel()
+
+			assert.Check(t, is.Error(tc.err, tc.want))
 		})
 	}
 }
 
 func TestNewError(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name        string
 		code        string
@@ -36,15 +43,19 @@ func TestNewError(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := NewError(tc.code, tc.description)
 
-			assert.Equal(t, tc.code, got.Code)
-			assert.Equal(t, tc.description, got.Description)
+			assert.Check(t, is.Equal(got.Code, tc.code))
+			assert.Check(t, is.Equal(got.Description, tc.description))
 		})
 	}
 }
 
 func TestOAuthErrorStatus(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		code string
@@ -57,7 +68,9 @@ func TestOAuthErrorStatus(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, NewError(tc.code, "").Status())
+			t.Parallel()
+
+			assert.Check(t, is.Equal(NewError(tc.code, "").Status(), tc.want))
 		})
 	}
 }

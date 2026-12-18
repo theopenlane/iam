@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func challengeFor(verifier string) string {
@@ -16,6 +17,8 @@ func challengeFor(verifier string) string {
 }
 
 func TestValidChallenge(t *testing.T) {
+	t.Parallel()
+
 	valid := challengeFor(strings.Repeat("a", 43))
 
 	tests := []struct {
@@ -35,12 +38,16 @@ func TestValidChallenge(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, ValidChallenge(tc.challenge, tc.method))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(ValidChallenge(tc.challenge, tc.method), tc.want))
 		})
 	}
 }
 
 func TestVerifyPKCE(t *testing.T) {
+	t.Parallel()
+
 	verifier := strings.Repeat("a", 43) + "-._~"
 	challenge := challengeFor(verifier)
 
@@ -60,7 +67,9 @@ func TestVerifyPKCE(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, VerifyPKCE(tc.verifier, tc.challenge))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(VerifyPKCE(tc.verifier, tc.challenge), tc.want))
 		})
 	}
 }

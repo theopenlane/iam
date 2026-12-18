@@ -4,7 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/utils/ulids"
 
@@ -43,15 +44,14 @@ func TestGetSubjectIDFromContext(t *testing.T) {
 		t.Run("Get "+tc.name, func(t *testing.T) {
 			got, err := auth.GetSubjectIDFromContext(tc.ctx)
 			if tc.err != nil {
-				assert.Error(t, err)
-				assert.Empty(t, got)
+				assert.Check(t, is.Len(got, 0))
 				assert.ErrorContains(t, err, tc.err.Error())
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, sub, got)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(got, sub))
 		})
 	}
 }
@@ -88,15 +88,14 @@ func TestGetOrganizationIDFromContext(t *testing.T) {
 		t.Run("Get "+tc.name, func(t *testing.T) {
 			got, err := auth.GetOrganizationIDFromContext(tc.ctx)
 			if tc.err != nil {
-				assert.Error(t, err)
-				assert.Empty(t, got)
+				assert.Check(t, is.Len(got, 0))
 				assert.ErrorContains(t, err, tc.err.Error())
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, orgID, got)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(got, orgID))
 		})
 	}
 }
@@ -110,7 +109,7 @@ func TestGetOrganizationIDsFromContext(t *testing.T) {
 	multiOrgValidCtx := auth.NewTestContextWithOrgID(ulids.New().String(), orgID1)
 
 	multiOrgValidCtx, err := auth.AddOrganizationIDToContext(multiOrgValidCtx, orgID2)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	invalidUserCtx := auth.NewTestContextWithOrgID(ulids.Null.String(), ulids.Null.String())
 
@@ -146,22 +145,21 @@ func TestGetOrganizationIDsFromContext(t *testing.T) {
 		t.Run("Get "+tc.name, func(t *testing.T) {
 			got, err := auth.GetOrganizationIDsFromContext(tc.ctx)
 			if tc.err != nil {
-				assert.Error(t, err)
-				assert.Empty(t, got)
+				assert.Check(t, is.Len(got, 0))
 				assert.ErrorContains(t, err, tc.err.Error())
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Len(t, got, tc.numExpected)
+			assert.NilError(t, err)
+			assert.Check(t, is.Len(got, tc.numExpected))
 
 			if tc.numExpected > 0 {
-				assert.Contains(t, got, orgID1)
+				assert.Check(t, is.Contains(got, orgID1))
 			}
 
 			if tc.numExpected > 1 {
-				assert.Contains(t, got, orgID2)
+				assert.Check(t, is.Contains(got, orgID2))
 			}
 		})
 	}
@@ -234,7 +232,7 @@ func TestGetAuthzSubjectType(t *testing.T) {
 
 			got := auth.GetAuthzSubjectType(ctx)
 
-			assert.Equal(t, tc.expected, got)
+			assert.Check(t, is.Equal(got, tc.expected))
 		})
 	}
 }
@@ -257,11 +255,11 @@ func TestIsServiceAuthentication(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := auth.WithCaller(context.Background(), &auth.Caller{SubjectID: ulids.New().String(), AuthenticationType: tc.authType})
 
-			assert.Equal(t, tc.expected, auth.IsServiceAuthentication(ctx))
+			assert.Check(t, is.Equal(auth.IsServiceAuthentication(ctx), tc.expected))
 		})
 	}
 
-	assert.False(t, auth.IsServiceAuthentication(context.Background()))
+	assert.Check(t, !auth.IsServiceAuthentication(context.Background()))
 }
 
 func TestGetAuthTypeFromContext(t *testing.T) {
@@ -315,7 +313,7 @@ func TestGetAuthTypeFromContext(t *testing.T) {
 
 			got := auth.GetAuthTypeFromContext(ctx)
 
-			assert.Equal(t, tc.expected, got)
+			assert.Check(t, is.Equal(got, tc.expected))
 		})
 	}
 }
@@ -352,7 +350,7 @@ func TestIsSystemAdminFromContext(t *testing.T) {
 
 			got := auth.IsSystemAdminFromContext(ctx)
 
-			assert.Equal(t, tc.expected, got)
+			assert.Check(t, is.Equal(got, tc.expected))
 		})
 	}
 }
@@ -403,7 +401,7 @@ func TestHasFullOrgWriteAccessFromContext(t *testing.T) {
 			}
 
 			got := auth.HasFullOrgWriteAccessFromContext(ctx)
-			assert.Equal(t, tc.expectedHasFull, got)
+			assert.Check(t, is.Equal(got, tc.expectedHasFull))
 		})
 	}
 }

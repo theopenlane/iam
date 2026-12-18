@@ -3,12 +3,13 @@ package oauthserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync/atomic"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func serveResourceMetadata(w http.ResponseWriter, r *http.Request, base string) {
@@ -43,7 +44,7 @@ func TestResourceAllowed(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, ResourceAllowed(allowed, tc.resource))
+			assert.Check(t, is.Equal(ResourceAllowed(allowed, tc.resource), tc.want))
 		})
 	}
 }
@@ -71,12 +72,12 @@ func TestResolveResource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := ResolveResource(tc.allowed, tc.requested)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(got, tc.want))
 		})
 	}
 }
@@ -100,12 +101,12 @@ func TestResourceMetadataURL(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := ResourceMetadataURL(tc.resource)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(got, tc.want))
 		})
 	}
 }
@@ -150,17 +151,17 @@ func TestResourceScopes(t *testing.T) {
 			}
 
 			r, err := NewClientResolver(testDial)
-			require.NoError(t, err)
+			assert.NilError(t, err)
 			t.Cleanup(r.Close)
 
 			got, err := r.ResourceScopes(context.Background(), resource)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			assert.NilError(t, err)
+			assert.Check(t, is.DeepEqual(got, tc.want))
 		})
 	}
 
@@ -173,47 +174,47 @@ func TestResourceScopes(t *testing.T) {
 		})
 
 		r, err := NewClientResolver(testDial)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		_, err = r.ResourceScopes(context.Background(), srv.URL+"/mcp")
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		r.resources.Wait()
 
 		for range 2 {
 			_, err := r.ResourceScopes(context.Background(), srv.URL+"/mcp")
-			require.NoError(t, err)
+			assert.NilError(t, err)
 		}
 
-		assert.Equal(t, int32(1), fetches.Load())
+		assert.Check(t, is.Equal(fetches.Load(), int32(1)))
 	})
 
 	t.Run("uses the injected dialer", func(t *testing.T) {
 		var calls atomic.Int32
 
 		r, err := NewClientResolver(refusingDialer(&calls))
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		_, err = r.ResourceScopes(context.Background(), "http://127.0.0.1:1/mcp")
-		assert.ErrorIs(t, err, ErrResourceMetadata)
-		assert.NotErrorIs(t, err, errRefusedByDialer)
-		assert.Positive(t, calls.Load())
+		assert.Check(t, is.ErrorIs(err, ErrResourceMetadata))
+		assert.Check(t, !errors.Is(err, errRefusedByDialer))
+		assert.Check(t, calls.Load() > 0)
 	})
 
 	t.Run("is not rate limited", func(t *testing.T) {
 		srv := newDocServer(t, serveResourceMetadata)
 
 		r, err := NewClientResolver(testDial, WithFetchRate(0, 1), WithGlobalFetchRate(0, 1))
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
-		require.True(t, r.allowFetch(srv.URL+"/client.json"))
+		assert.Assert(t, r.allowFetch(srv.URL+"/client.json"))
 
 		scopes, err := r.ResourceScopes(context.Background(), srv.URL+"/mcp")
-		require.NoError(t, err)
-		assert.Equal(t, []string{"app:read", "control:write"}, scopes)
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(scopes, []string{"app:read", "control:write"}))
 	})
 
 	t.Run("serves stale scopes while the host is down", func(t *testing.T) {
@@ -231,18 +232,18 @@ func TestResourceScopes(t *testing.T) {
 		resource := srv.URL + "/mcp"
 
 		r, err := NewClientResolver(testDial)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		_, err = r.ResourceScopes(context.Background(), resource)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		expireEntry(t, r.resources, resource)
 		down.Store(true)
 
 		scopes, err := r.ResourceScopes(context.Background(), resource)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"app:read", "control:write"}, scopes)
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(scopes, []string{"app:read", "control:write"}))
 	})
 
 	t.Run("returns a copy of the cached scopes", func(t *testing.T) {
@@ -250,16 +251,16 @@ func TestResourceScopes(t *testing.T) {
 		resource := srv.URL + "/mcp"
 
 		r, err := NewClientResolver(testDial)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 		t.Cleanup(r.Close)
 
 		first, err := r.ResourceScopes(context.Background(), resource)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		first[0] = "admin:write"
 
 		second, err := r.ResourceScopes(context.Background(), resource)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"app:read", "control:write"}, second)
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(second, []string{"app:read", "control:write"}))
 	})
 }
