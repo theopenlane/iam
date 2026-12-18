@@ -9,7 +9,7 @@ import (
 	"time"
 
 	jwt "github.com/golang-jwt/jwt/v5"
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
 
 	"github.com/theopenlane/iam/tokens"
 )
@@ -28,7 +28,7 @@ func newSigner(t *testing.T) crypto.Signer {
 	t.Helper()
 
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	return priv
 }
@@ -43,10 +43,10 @@ func tokenKeyID(t *testing.T, tks string) string {
 	t.Helper()
 
 	token, _, err := jwt.NewParser().ParseUnverified(tks, &jwt.RegisteredClaims{})
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	kid, ok := token.Header["kid"].(string)
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
 	return kid
 }
@@ -55,25 +55,25 @@ func TestSetKeySetSelectsSigningKey(t *testing.T) {
 	t.Parallel()
 
 	tm, err := tokens.NewWithKey(newSigner(t), keySetConfig())
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	first, second := newSigner(t), newSigner(t)
 
-	require.NoError(t, tm.SetKeySet(tokens.KeySet{
+	assert.NilError(t, tm.SetKeySet(tokens.KeySet{
 		Signing: map[string]crypto.Signer{"first": first, "second": second},
 		KID:     "second",
 	}))
 
-	require.Equal(t, "second", tm.CurrentKeyID())
+	assert.Equal(t, tm.CurrentKeyID(), "second")
 
 	atks, _, err := tm.CreateTokenPair(keySetClaims())
-	require.NoError(t, err)
-	require.Equal(t, "second", tokenKeyID(t, atks))
+	assert.NilError(t, err)
+	assert.Equal(t, tokenKeyID(t, atks), "second")
 
 	// the key the manager was constructed with is gone once the set is replaced
 	jwks, err := tm.Keys()
-	require.NoError(t, err)
-	require.Equal(t, 2, jwks.Len())
+	assert.NilError(t, err)
+	assert.Equal(t, jwks.Len(), 2)
 }
 
 func TestSetKeySetVerificationOnlyKeysStayValid(t *testing.T) {
@@ -82,48 +82,48 @@ func TestSetKeySetVerificationOnlyKeysStayValid(t *testing.T) {
 	retiring := newSigner(t)
 
 	tm, err := tokens.NewWithKey(retiring, keySetConfig())
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
-	require.NoError(t, tm.SetKeySet(tokens.KeySet{
+	assert.NilError(t, tm.SetKeySet(tokens.KeySet{
 		Signing: map[string]crypto.Signer{"retiring": retiring},
 		KID:     "retiring",
 	}))
 
 	old, _, err := tm.CreateTokenPair(keySetClaims())
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	// the retiring key loses its signer but keeps verifying, as it would once its
 	// private material is replaced on disk
 	replacement := newSigner(t)
 
-	require.NoError(t, tm.SetKeySet(tokens.KeySet{
+	assert.NilError(t, tm.SetKeySet(tokens.KeySet{
 		Signing:      map[string]crypto.Signer{"replacement": replacement},
 		Verification: map[string]crypto.PublicKey{"retiring": retiring.Public()},
 		KID:          "replacement",
 	}))
 
 	fresh, _, err := tm.CreateTokenPair(keySetClaims())
-	require.NoError(t, err)
-	require.Equal(t, "replacement", tokenKeyID(t, fresh))
+	assert.NilError(t, err)
+	assert.Equal(t, tokenKeyID(t, fresh), "replacement")
 
 	claims, err := tm.Verify(old)
-	require.NoError(t, err)
-	require.Equal(t, "01H6PGFB4T34D4WWEXQMAGJNMK", claims.Subject)
+	assert.NilError(t, err)
+	assert.Equal(t, claims.Subject, "01H6PGFB4T34D4WWEXQMAGJNMK")
 
 	_, err = tm.Verify(fresh)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	// both kids are published so external validators can still resolve the old one
 	jwks, err := tm.Keys()
-	require.NoError(t, err)
-	require.Equal(t, 2, jwks.Len())
+	assert.NilError(t, err)
+	assert.Equal(t, jwks.Len(), 2)
 }
 
 func TestSetKeySetRejectsUnusableSets(t *testing.T) {
 	t.Parallel()
 
 	tm, err := tokens.NewWithKey(newSigner(t), keySetConfig())
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	signer := newSigner(t)
 	before := tm.CurrentKeyID()
@@ -133,27 +133,27 @@ func TestSetKeySetRejectsUnusableSets(t *testing.T) {
 		Signing: map[string]crypto.Signer{"present": signer},
 		KID:     "absent",
 	})
-	require.ErrorIs(t, err, tokens.ErrUnknownSigningKey)
+	assert.ErrorIs(t, err, tokens.ErrUnknownSigningKey)
 
 	err = tm.SetKeySet(tokens.KeySet{
 		Verification: map[string]crypto.PublicKey{"verify-only": signer.Public()},
 	})
-	require.ErrorIs(t, err, tokens.ErrTokenManagerFailedInit)
+	assert.ErrorIs(t, err, tokens.ErrTokenManagerFailedInit)
 
 	err = tm.SetKeySet(tokens.KeySet{
 		Signing: map[string]crypto.Signer{"": signer},
 	})
-	require.ErrorIs(t, err, tokens.ErrEmptySigningKeyID)
+	assert.ErrorIs(t, err, tokens.ErrEmptySigningKeyID)
 
 	// a rejected set leaves the issuer untouched
-	require.Equal(t, before, tm.CurrentKeyID())
+	assert.Equal(t, tm.CurrentKeyID(), before)
 }
 
 func TestSetKeySetConcurrentWithTokenTraffic(t *testing.T) {
 	t.Parallel()
 
 	tm, err := tokens.NewWithKey(newSigner(t), keySetConfig())
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	rotations := []tokens.KeySet{}
 
@@ -165,7 +165,7 @@ func TestSetKeySetConcurrentWithTokenTraffic(t *testing.T) {
 		})
 	}
 
-	require.NoError(t, tm.SetKeySet(rotations[0]))
+	assert.NilError(t, tm.SetKeySet(rotations[0]))
 
 	var readers, rotator sync.WaitGroup
 
@@ -182,7 +182,7 @@ func TestSetKeySetConcurrentWithTokenTraffic(t *testing.T) {
 			default:
 			}
 
-			require.NoError(t, tm.SetKeySet(rotations[i%len(rotations)]))
+			assert.NilError(t, tm.SetKeySet(rotations[i%len(rotations)]))
 		}
 	})
 
@@ -190,16 +190,16 @@ func TestSetKeySetConcurrentWithTokenTraffic(t *testing.T) {
 		readers.Go(func() {
 			for range 200 {
 				atks, _, err := tm.CreateTokenPair(keySetClaims())
-				require.NoError(t, err)
+				assert.NilError(t, err)
 
 				// the signing key may have rotated between signing and verifying, so a
 				// verification failure here is expected; the point is that neither call panics
 				_, _ = tm.Verify(atks)
 
 				_, err = tm.Keys()
-				require.NoError(t, err)
+				assert.NilError(t, err)
 
-				require.NotEmpty(t, tm.CurrentKeyID())
+				assert.Check(t, tm.CurrentKeyID() != "")
 			}
 		})
 	}

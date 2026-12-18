@@ -9,8 +9,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/tokens"
 )
@@ -28,20 +28,20 @@ func revocationTestConfig() tokens.Config {
 
 func TestRevocationEnabled(t *testing.T) {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := revocationTestConfig()
 
 	t.Run("false with default no-op blacklist", func(t *testing.T) {
 		tm, err := tokens.NewWithKey(key, conf)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
-		assert.False(t, tm.RevocationEnabled())
+		assert.Check(t, !tm.RevocationEnabled())
 	})
 
 	t.Run("true with a redis blacklist", func(t *testing.T) {
 		mr, err := miniredis.Run()
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		defer mr.Close()
 
@@ -49,11 +49,11 @@ func TestRevocationEnabled(t *testing.T) {
 		defer client.Close()
 
 		tm, err := tokens.NewWithKey(key, conf)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		tm.WithBlacklist(tokens.NewRedisTokenBlacklist(client, "test:revocation"))
 
-		assert.True(t, tm.RevocationEnabled())
+		assert.Check(t, tm.RevocationEnabled())
 	})
 }
 
@@ -61,26 +61,26 @@ func TestRevocationMethodsAreNoisyWithoutBlacklist(t *testing.T) {
 	ctx := context.Background()
 
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	tm, err := tokens.NewWithKey(key, revocationTestConfig())
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	// mutations surface ErrRevocationNotConfigured rather than silently succeeding
-	assert.ErrorIs(t, tm.RevokeToken(ctx, "jti-1", time.Hour), tokens.ErrRevocationNotConfigured)
-	assert.ErrorIs(t, tm.RevokeTokenWithTTL(ctx, "jti-1", time.Hour), tokens.ErrRevocationNotConfigured)
-	assert.ErrorIs(t, tm.RevokeImpersonationToken(ctx, "session-1", time.Hour), tokens.ErrRevocationNotConfigured)
-	assert.ErrorIs(t, tm.SuspendUser(ctx, "user-1", time.Hour), tokens.ErrRevocationNotConfigured)
-	assert.ErrorIs(t, tm.SuspendUserWithDuration(ctx, "user-1", time.Hour), tokens.ErrRevocationNotConfigured)
+	assert.Check(t, is.ErrorIs(tm.RevokeToken(ctx, "jti-1", time.Hour), tokens.ErrRevocationNotConfigured))
+	assert.Check(t, is.ErrorIs(tm.RevokeTokenWithTTL(ctx, "jti-1", time.Hour), tokens.ErrRevocationNotConfigured))
+	assert.Check(t, is.ErrorIs(tm.RevokeImpersonationToken(ctx, "session-1", time.Hour), tokens.ErrRevocationNotConfigured))
+	assert.Check(t, is.ErrorIs(tm.SuspendUser(ctx, "user-1", time.Hour), tokens.ErrRevocationNotConfigured))
+	assert.Check(t, is.ErrorIs(tm.SuspendUserWithDuration(ctx, "user-1", time.Hour), tokens.ErrRevocationNotConfigured))
 
 	// reads surface the error and report not-revoked so callers can tell the check was inoperative
 	revoked, err := tm.IsTokenRevoked(ctx, "jti-1")
-	assert.False(t, revoked)
-	assert.ErrorIs(t, err, tokens.ErrRevocationNotConfigured)
+	assert.Check(t, !revoked)
+	assert.Check(t, is.ErrorIs(err, tokens.ErrRevocationNotConfigured))
 
 	suspended, err := tm.IsUserSuspended(ctx, "user-1")
-	assert.False(t, suspended)
-	assert.ErrorIs(t, err, tokens.ErrRevocationNotConfigured)
+	assert.Check(t, !suspended)
+	assert.Check(t, is.ErrorIs(err, tokens.ErrRevocationNotConfigured))
 }
 
 // TestJWKSValidatorBlacklist proves the request-path JWKS validator honors revocation only when a
@@ -89,7 +89,7 @@ func TestJWKSValidatorBlacklist(t *testing.T) {
 	ctx := context.Background()
 
 	mr, err := miniredis.Run()
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -97,29 +97,29 @@ func TestJWKSValidatorBlacklist(t *testing.T) {
 	defer client.Close()
 
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := revocationTestConfig()
 
 	tm, err := tokens.NewWithKey(key, conf)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	blacklist := tokens.NewRedisTokenBlacklist(client, "test:jwks")
 	tm.WithBlacklist(blacklist)
 
 	keys, err := tm.Keys()
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	// signTokenWithID signs a fresh access token and returns the signed string and its jwt id
 	signToken := func() (string, string) {
 		jwtToken, err := tm.CreateAccessToken(&tokens.Claims{UserID: "user-123", OrgID: "org-456"})
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		signed, err := tm.Sign(jwtToken)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		claims, err := tokens.ParseUnverifiedTokenClaims(signed)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		return signed, claims.ID
 	}
@@ -130,14 +130,14 @@ func TestJWKSValidatorBlacklist(t *testing.T) {
 		signed, jti := signToken()
 
 		_, err := validator.VerifyWithContext(ctx, signed)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		// revoke the token directly on the shared store
-		require.NoError(t, blacklist.Revoke(ctx, jti, 30*time.Minute))
+		assert.NilError(t, blacklist.Revoke(ctx, jti, 30*time.Minute))
 
 		// without WithBlacklist the validator still accepts the revoked token
 		_, err = validator.VerifyWithContext(ctx, signed)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("validator with a blacklist rejects revoked tokens", func(t *testing.T) {
@@ -146,11 +146,11 @@ func TestJWKSValidatorBlacklist(t *testing.T) {
 		signed, jti := signToken()
 
 		_, err := validator.VerifyWithContext(ctx, signed)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
-		require.NoError(t, blacklist.Revoke(ctx, jti, 30*time.Minute))
+		assert.NilError(t, blacklist.Revoke(ctx, jti, 30*time.Minute))
 
 		_, err = validator.VerifyWithContext(ctx, signed)
-		assert.ErrorIs(t, err, tokens.ErrTokenInvalid)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 	})
 }

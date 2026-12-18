@@ -3,7 +3,9 @@ package webauthn_test
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/google/go-cmp/cmp"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	gowebauthn "github.com/go-webauthn/webauthn/webauthn"
@@ -12,6 +14,8 @@ import (
 )
 
 func TestUserWebAuthnID(t *testing.T) {
+	t.Parallel()
+
 	// Create a user instance
 	user := &webauthn.User{
 		ID: "exampleID",
@@ -22,10 +26,12 @@ func TestUserWebAuthnID(t *testing.T) {
 
 	// Check if the returned value is correct
 	expectedWebAuthnID := []byte("exampleID")
-	assert.Equal(t, expectedWebAuthnID, webAuthnID)
+	assert.Check(t, is.DeepEqual(webAuthnID, expectedWebAuthnID))
 }
 
 func TestUserWebAuthnName(t *testing.T) {
+	t.Parallel()
+
 	// Create a user instance
 	user := &webauthn.User{
 		Name: "example",
@@ -35,10 +41,12 @@ func TestUserWebAuthnName(t *testing.T) {
 	webAuthnName := user.WebAuthnName()
 
 	// Check if the returned value is correct
-	assert.Equal(t, "example", webAuthnName)
+	assert.Check(t, is.Equal(webAuthnName, "example"))
 }
 
 func TestWebAuthnDisplayName(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		testName    string
 		name        string
@@ -60,6 +68,8 @@ func TestWebAuthnDisplayName(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.testName, func(t *testing.T) {
+			t.Parallel()
+
 			// Create a user instance
 			user := &webauthn.User{
 				DisplayName: tc.displayName,
@@ -67,12 +77,14 @@ func TestWebAuthnDisplayName(t *testing.T) {
 			}
 
 			result := user.WebAuthnDisplayName()
-			assert.Equal(t, tc.expected, result)
+			assert.Check(t, is.Equal(result, tc.expected))
 		})
 	}
 }
 
 func TestWebAuthnCredentials(t *testing.T) {
+	t.Parallel()
+
 	// Create a user instance
 	user := &webauthn.User{
 		WebauthnCredentials: []gowebauthn.Credential{
@@ -86,11 +98,13 @@ func TestWebAuthnCredentials(t *testing.T) {
 	creds := user.WebAuthnCredentials()
 
 	// Check if the returned value is correct
-	assert.NotEmpty(t, creds)
-	assert.Equal(t, user.WebauthnCredentials, creds)
+	assert.Check(t, len(creds) > 0)
+	assert.Check(t, is.DeepEqual(creds, user.WebauthnCredentials, cmp.AllowUnexported(gowebauthn.CredentialFlags{})))
 }
 
 func TestUserCredentialExcludeList(t *testing.T) {
+	t.Parallel()
+
 	// Create a user instance
 	user := &webauthn.User{
 		WebauthnCredentials: []gowebauthn.Credential{
@@ -110,5 +124,5 @@ func TestUserCredentialExcludeList(t *testing.T) {
 			CredentialID: []byte("exampleID"),
 		},
 	}
-	assert.Equal(t, expectedExcludeList, excludeList)
+	assert.Check(t, is.DeepEqual(excludeList, expectedExcludeList))
 }

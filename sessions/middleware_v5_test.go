@@ -8,8 +8,8 @@ import (
 	"time"
 
 	echo "github.com/labstack/echo/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/sessions"
 )
@@ -22,6 +22,8 @@ func newV5Context(e *echo.Echo) (*echo.Context, *httptest.ResponseRecorder) {
 }
 
 func TestMiddlewareSkipped(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -42,12 +44,14 @@ func TestMiddlewareSkipped(t *testing.T) {
 	c, rec := newV5Context(e)
 
 	err := middleware(handler)(c)
-	assert.NoError(t, err)
-	assert.True(t, handlerCalled)
-	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.NilError(t, err)
+	assert.Check(t, handlerCalled)
+	assert.Check(t, is.Equal(rec.Code, http.StatusOK))
 }
 
 func TestMiddlewareMissingSession(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[map[string]any](&sessions.CookieConfig{
 		Name:     "test-session",
 		MaxAge:   3600,
@@ -73,15 +77,16 @@ func TestMiddlewareMissingSession(t *testing.T) {
 
 	// the middleware writes the unauthorized reply and returns the session error
 	err := middleware(handler)(c)
-	assert.Error(t, err)
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Assert(t, err != nil)
+	assert.Check(t, is.Equal(rec.Code, http.StatusUnauthorized))
 }
 
 func TestMiddlewareFallbackUserID(t *testing.T) {
+	t.Parallel()
+
 	const userID = "user-123"
 
-	sc, _, mr := newDestroyTestConfig(t)
-	defer mr.Close()
+	sc, _, _ := newDestroyTestConfig(t)
 
 	sc.FallbackUserID = func(context.Context) (string, bool) { return userID, true }
 
@@ -90,7 +95,7 @@ func TestMiddlewareFallbackUserID(t *testing.T) {
 	e := echo.New()
 	handler := func(c *echo.Context) error {
 		_, err := sessions.SessionToken(c.Request().Context())
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		return c.String(http.StatusOK, "ok")
 	}
@@ -98,20 +103,21 @@ func TestMiddlewareFallbackUserID(t *testing.T) {
 	c, rec := newV5Context(e)
 
 	err := middleware(handler)(c)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(rec.Code, http.StatusOK))
 
 	cookies := sessionCookies(rec, sc.CookieConfig.Name)
-	require.Len(t, cookies, 1)
+	assert.Assert(t, is.Len(cookies, 1))
 
 	stored, err := sc.RedisStore.GetSession(context.Background(), sessionIDFromCookie(t, sc, cookies[0]))
-	require.NoError(t, err)
-	assert.Equal(t, userID, stored)
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(stored, userID))
 }
 
 func TestMiddlewareDoesNotRemintDestroyedSession(t *testing.T) {
+	t.Parallel()
+
 	sc, _, mr := newDestroyTestConfig(t)
-	defer mr.Close()
 
 	req := requestWithSessionCookie(t, sc, "user-123")
 
@@ -120,21 +126,22 @@ func TestMiddlewareDoesNotRemintDestroyedSession(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	err := sessions.Middleware(sc, nil)(func(c *echo.Context) error {
-		require.NoError(t, sc.DestroySession(c.Request().Context(), c.Response(), c.Request()))
+		assert.NilError(t, sc.DestroySession(c.Request().Context(), c.Response(), c.Request()))
 
 		return c.NoContent(http.StatusNoContent)
 	})(c)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	cookies := sessionCookies(rec, sc.CookieConfig.Name)
-	require.Len(t, cookies, 1)
-	assert.Negative(t, cookies[0].MaxAge)
-	assert.Empty(t, mr.Keys())
+	assert.Assert(t, is.Len(cookies, 1))
+	assert.Check(t, cookies[0].MaxAge < 0)
+	assert.Check(t, is.Len(mr.Keys(), 0))
 }
 
 func TestMiddlewareSlidesRecentSession(t *testing.T) {
+	t.Parallel()
+
 	sc, _, mr := newDestroyTestConfig(t)
-	defer mr.Close()
 
 	req := requestWithSessionCookie(t, sc, "user-123")
 	id := sessionIDFromCookie(t, sc, req.Cookies()[0])
@@ -149,10 +156,10 @@ func TestMiddlewareSlidesRecentSession(t *testing.T) {
 	err := sessions.Middleware(sc, nil)(func(c *echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})(c)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	cookies := sessionCookies(rec, sc.CookieConfig.Name)
-	require.Len(t, cookies, 1)
-	assert.Equal(t, id, sessionIDFromCookie(t, sc, cookies[0]))
-	assert.Greater(t, mr.TTL(id), before)
+	assert.Assert(t, is.Len(cookies, 1))
+	assert.Check(t, is.Equal(sessionIDFromCookie(t, sc, cookies[0]), id))
+	assert.Check(t, mr.TTL(id) > before)
 }

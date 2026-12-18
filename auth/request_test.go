@@ -6,7 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/auth"
 )
@@ -63,14 +64,14 @@ func TestBearerToken(t *testing.T) {
 
 			gotTks, err := auth.BearerToken(req)
 			if tc.err != nil {
-				assert.ErrorIs(t, err, tc.err)
-				assert.Empty(t, gotTks)
+				assert.Check(t, is.ErrorIs(err, tc.err))
+				assert.Check(t, is.Len(gotTks, 0))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.wantTks, gotTks)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(gotTks, tc.wantTks))
 		})
 	}
 }
@@ -80,11 +81,11 @@ func TestAPIKey(t *testing.T) {
 	req.Header.Set(auth.APIKeyHeader, "test_api_key")
 
 	key, err := auth.APIKey(req)
-	assert.NoError(t, err)
-	assert.Equal(t, "test_api_key", key)
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(key, "test_api_key"))
 
 	_, err = auth.APIKey(newRequest())
-	assert.ErrorIs(t, err, auth.ErrNoAPIKey)
+	assert.Check(t, is.ErrorIs(err, auth.ErrNoAPIKey))
 }
 
 func TestRefreshToken(t *testing.T) {
@@ -119,14 +120,14 @@ func TestRefreshToken(t *testing.T) {
 
 			gotTks, err := auth.RefreshToken(req)
 			if tc.err != nil {
-				assert.ErrorIs(t, err, tc.err)
-				assert.Empty(t, gotTks)
+				assert.Check(t, is.ErrorIs(err, tc.err))
+				assert.Check(t, is.Len(gotTks, 0))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.wantTks, gotTks)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(gotTks, tc.wantTks))
 		})
 	}
 }
@@ -136,17 +137,17 @@ func TestImpersonationToken(t *testing.T) {
 	req.Header.Set(auth.Authorization, auth.ImpersonationScheme+" "+testJWT)
 
 	tks, err := auth.ImpersonationToken(req)
-	assert.NoError(t, err)
-	assert.Equal(t, testJWT, tks)
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(tks, testJWT))
 
 	req = newRequest()
 	req.Header.Set(auth.Authorization, "Bearer "+testJWT)
 
 	_, err = auth.ImpersonationToken(req)
-	assert.ErrorIs(t, err, auth.ErrNoAuthorization)
+	assert.Check(t, is.ErrorIs(err, auth.ErrNoAuthorization))
 
 	_, err = auth.ImpersonationToken(newRequest())
-	assert.ErrorIs(t, err, auth.ErrNoAuthorization)
+	assert.Check(t, is.ErrorIs(err, auth.ErrNoAuthorization))
 }
 
 func TestUserContextHeaders(t *testing.T) {
@@ -155,18 +156,18 @@ func TestUserContextHeaders(t *testing.T) {
 	req.Header.Set(auth.OrganizationIDHeader, "org-id")
 
 	userID, orgID := auth.UserContextHeaders(req)
-	assert.Equal(t, "user-id", userID)
-	assert.Equal(t, "org-id", orgID)
+	assert.Check(t, is.Equal(userID, "user-id"))
+	assert.Check(t, is.Equal(orgID, "org-id"))
 
 	userID, orgID = auth.UserContextHeaders(newRequest())
-	assert.Empty(t, userID)
-	assert.Empty(t, orgID)
+	assert.Check(t, is.Len(userID, 0))
+	assert.Check(t, is.Len(orgID, 0))
 }
 
 func TestOrganizationContextHeader(t *testing.T) {
 	req := newRequest()
 	req.Header.Set(auth.OrganizationIDHeader, "org-id")
 
-	assert.Equal(t, "org-id", auth.OrganizationContextHeader(req))
-	assert.Empty(t, auth.OrganizationContextHeader(newRequest()))
+	assert.Check(t, is.Equal(auth.OrganizationContextHeader(req), "org-id"))
+	assert.Check(t, is.Len(auth.OrganizationContextHeader(newRequest()), 0))
 }

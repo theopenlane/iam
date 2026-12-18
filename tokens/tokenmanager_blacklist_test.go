@@ -10,7 +10,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/tokens"
 )
@@ -18,7 +19,7 @@ import (
 func TestTokenManagerWithBlacklist(t *testing.T) {
 	// Setup Redis
 	mr, err := miniredis.Run()
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -29,7 +30,7 @@ func TestTokenManagerWithBlacklist(t *testing.T) {
 
 	// Setup TokenManager
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := tokens.Config{
 		Audience:        "test-audience",
@@ -40,7 +41,7 @@ func TestTokenManagerWithBlacklist(t *testing.T) {
 	}
 
 	tm, err := tokens.NewWithKey(key, conf)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	// Configure blacklist
 	blacklist := tokens.NewRedisTokenBlacklist(client, "test:blacklist")
@@ -61,31 +62,30 @@ func TestTokenManagerWithBlacklist(t *testing.T) {
 			Duration:          1 * time.Hour}
 
 		tokenString, err := tm.CreateImpersonationToken(ctx, opts)
-		assert.NoError(t, err)
-		assert.NotEmpty(t, tokenString)
+		assert.NilError(t, err)
+		assert.Check(t, tokenString != "")
 
 		// Validate token (should work initially)
 		claims, err := tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
-		assert.Equal(t, opts.ImpersonatorID, claims.ImpersonatorID)
-		assert.Equal(t, opts.TargetUserID, claims.UserID)
-		assert.NotEmpty(t, claims.SessionID)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(claims.ImpersonatorID, opts.ImpersonatorID))
+		assert.Check(t, is.Equal(claims.UserID, opts.TargetUserID))
+		assert.Check(t, claims.SessionID != "")
 
 		// Revoke the token
 		remainingTTL := 30 * time.Minute
 		err = tm.RevokeImpersonationToken(ctx, claims.SessionID, remainingTTL)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Try to validate again (should fail now)
 		_, err = tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.Error(t, err)
-		assert.Equal(t, tokens.ErrTokenInvalid, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 	})
 
 	t.Run("token validation without blacklist", func(t *testing.T) {
 		// Create TokenManager without blacklist
 		tmNoBlacklist, err := tokens.NewWithKey(key, conf)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		opts := tokens.CreateImpersonationTokenOptions{
 			ImpersonatorID:    "admin-123",
@@ -98,21 +98,21 @@ func TestTokenManagerWithBlacklist(t *testing.T) {
 			Duration:          1 * time.Hour}
 
 		tokenString, err := tmNoBlacklist.CreateImpersonationToken(ctx, opts)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Validate token (should work)
 		claims, err := tmNoBlacklist.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
-		assert.NotEmpty(t, claims.SessionID)
+		assert.NilError(t, err)
+		assert.Check(t, claims.SessionID != "")
 
 		// Try to revoke without a functional blacklist; this now surfaces an error rather than
 		// silently succeeding so callers are not misled into believing the session was revoked
 		err = tmNoBlacklist.RevokeImpersonationToken(ctx, claims.SessionID, 30*time.Minute)
-		assert.ErrorIs(t, err, tokens.ErrRevocationNotConfigured)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrRevocationNotConfigured))
 
 		// Validate again (should still work since no blacklist)
 		_, err = tmNoBlacklist.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("expired blacklist entry", func(t *testing.T) {
@@ -127,25 +127,25 @@ func TestTokenManagerWithBlacklist(t *testing.T) {
 			Duration:          1 * time.Hour}
 
 		tokenString, err := tm.CreateImpersonationToken(ctx, opts)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		claims, err := tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Revoke with short TTL
 		err = tm.RevokeImpersonationToken(ctx, claims.SessionID, 1*time.Second)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Verify it's initially revoked
 		_, err = tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.Error(t, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 
 		// Fast forward time in miniredis to expire the blacklist entry
 		mr.FastForward(2 * time.Second)
 
 		// Should work again since blacklist entry expired
 		_, err = tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("revoke with zero TTL", func(t *testing.T) {
@@ -160,18 +160,18 @@ func TestTokenManagerWithBlacklist(t *testing.T) {
 			Duration:          1 * time.Hour}
 
 		tokenString, err := tm.CreateImpersonationToken(ctx, opts)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		claims, err := tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Revoke with zero TTL (should be no-op)
 		err = tm.RevokeImpersonationToken(ctx, claims.SessionID, 0)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Should still work since TTL was zero
 		_, err = tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("redis connection error handling", func(t *testing.T) {
@@ -189,26 +189,26 @@ func TestTokenManagerWithBlacklist(t *testing.T) {
 			Duration:          1 * time.Hour}
 
 		tokenString, err := tm.CreateImpersonationToken(ctx, opts)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		claims, err := tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Try to revoke (should return Redis error)
 		err = tm.RevokeImpersonationToken(ctx, claims.SessionID, 30*time.Minute)
-		assert.Error(t, err)
+		assert.Assert(t, err != nil)
 
 		// Validation should still work (fails open when Redis is down)
 		// Note: This might change based on logging implementation
 		_, err = tm.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err) // Should not fail validation due to Redis being down
+		assert.NilError(t, err) // Should not fail validation due to Redis being down
 	})
 }
 
 func TestTokenManagerBlacklistEdgeCases(t *testing.T) {
 	// Setup Redis
 	mr, err := miniredis.Run()
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -219,7 +219,7 @@ func TestTokenManagerBlacklistEdgeCases(t *testing.T) {
 
 	// Setup TokenManager
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := tokens.Config{
 		Audience:        "test-audience",
@@ -230,7 +230,7 @@ func TestTokenManagerBlacklistEdgeCases(t *testing.T) {
 	}
 
 	tm, err := tokens.NewWithKey(key, conf)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	blacklist := tokens.NewRedisTokenBlacklist(client, "test:blacklist")
 	tm.WithBlacklist(blacklist)
@@ -241,13 +241,13 @@ func TestTokenManagerBlacklistEdgeCases(t *testing.T) {
 		// Test that empty session ID in blacklist operations returns appropriate error
 		err := tm.RevokeImpersonationToken(ctx, "", 1*time.Hour)
 		// Should return the expected error from blacklist implementation
-		assert.Equal(t, tokens.ErrInvalidTokenID, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrInvalidTokenID))
 	})
 
 	t.Run("validate with nil blacklist", func(t *testing.T) {
 		// Create TokenManager without blacklist
 		tmNil, err := tokens.NewWithKey(key, conf)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 		// Don't set blacklist (should use NoOp)
 
 		opts := tokens.CreateImpersonationTokenOptions{
@@ -261,11 +261,11 @@ func TestTokenManagerBlacklistEdgeCases(t *testing.T) {
 			Duration:          1 * time.Hour}
 
 		tokenString, err := tmNil.CreateImpersonationToken(ctx, opts)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Should validate successfully
 		_, err = tmNil.ValidateImpersonationToken(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 }
 
@@ -273,7 +273,7 @@ func TestTokenManagerBlacklistEdgeCases(t *testing.T) {
 func BenchmarkTokenManagerBlacklist(b *testing.B) {
 	// Setup Redis
 	mr, err := miniredis.Run()
-	assert.NoError(b, err)
+	assert.NilError(b, err)
 
 	defer mr.Close()
 
@@ -284,7 +284,7 @@ func BenchmarkTokenManagerBlacklist(b *testing.B) {
 
 	// Setup TokenManager
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(b, err)
+	assert.NilError(b, err)
 
 	conf := tokens.Config{
 		Audience:        "bench-audience",
@@ -295,7 +295,7 @@ func BenchmarkTokenManagerBlacklist(b *testing.B) {
 	}
 
 	tm, err := tokens.NewWithKey(key, conf)
-	assert.NoError(b, err)
+	assert.NilError(b, err)
 
 	blacklist := tokens.NewRedisTokenBlacklist(client, "bench:blacklist")
 	tm.WithBlacklist(blacklist)
@@ -315,7 +315,7 @@ func BenchmarkTokenManagerBlacklist(b *testing.B) {
 	}
 
 	tokenString, err := tm.CreateImpersonationToken(ctx, opts)
-	assert.NoError(b, err)
+	assert.NilError(b, err)
 
 	b.Run("ValidateImpersonationToken_NotBlacklisted", func(b *testing.B) {
 		b.ResetTimer()
@@ -327,7 +327,7 @@ func BenchmarkTokenManagerBlacklist(b *testing.B) {
 
 	// Revoke the token for blacklisted benchmark
 	claims, err := tm.ValidateImpersonationToken(ctx, tokenString)
-	assert.NoError(b, err)
+	assert.NilError(b, err)
 
 	_ = tm.RevokeImpersonationToken(ctx, claims.SessionID, 1*time.Hour)
 

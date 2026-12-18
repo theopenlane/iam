@@ -7,9 +7,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"golang.org/x/oauth2"
 	google "google.golang.org/api/oauth2/v2"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/utils/testutils"
 
@@ -21,6 +22,8 @@ const (
 )
 
 func TestGoogleHandler(t *testing.T) {
+	t.Parallel()
+
 	jsonData := `{"id": "900913", "name": "Rusty Shackleford", "verified_email": true}`
 	expectedUser := &google.Userinfo{Id: "900913", Name: "Rusty Shackleford", VerifiedEmail: new(true)}
 	proxyClient, server := newGoogleTestServer(jsonData)
@@ -35,10 +38,10 @@ func TestGoogleHandler(t *testing.T) {
 	success := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		googleUser, err := UserFromContext(ctx)
-		assert.Nil(t, err)
+		assert.NilError(t, err)
 		// assert required fields; Userinfo contains other raw response info
-		assert.Equal(t, expectedUser.Id, googleUser.Id)
-		assert.Equal(t, expectedUser.Id, googleUser.Id)
+		assert.Check(t, is.Equal(googleUser.Id, expectedUser.Id))
+		assert.Check(t, is.Equal(googleUser.Id, expectedUser.Id))
 		fmt.Fprintf(w, "success handler called")
 	}
 	failure := testutils.AssertFailureNotCalled(t)
@@ -52,19 +55,19 @@ func TestGoogleHandler(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodGet, "/", nil) // nolint: noctx
 	googleHandler.ServeHTTP(w, req.WithContext(ctx))
-	assert.Equal(t, "success handler called", w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), "success handler called"))
 }
 
 func TestMissingCtxToken(t *testing.T) {
+	t.Parallel()
+
 	config := &oauth2.Config{}
 	success := testutils.AssertSuccessNotCalled(t)
 	failure := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			assert.Equal(t, "oauth2: context missing token", err.Error())
-		}
+		assert.Error(t, err, "oauth2: context missing token")
 
 		fmt.Fprint(w, ErrFailureHandlerCalled)
 	}
@@ -76,10 +79,12 @@ func TestMissingCtxToken(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodGet, "/", nil) // nolint: noctx
 	googleHandler.ServeHTTP(w, req)
-	assert.Equal(t, ErrFailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), ErrFailureHandlerCalled))
 }
 
 func TestErrorGettingUser(t *testing.T) {
+	t.Parallel()
+
 	proxyClient, server := testutils.NewErrorServer("Google Service Down", http.StatusInternalServerError)
 	defer server.Close()
 	// oauth2 Client will use the proxy client's base Transport
@@ -93,9 +98,7 @@ func TestErrorGettingUser(t *testing.T) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			assert.Equal(t, ErrUnableToGetGoogleUser, err)
-		}
+		assert.Check(t, is.ErrorIs(err, ErrUnableToGetGoogleUser))
 
 		fmt.Fprint(w, ErrFailureHandlerCalled)
 	}
@@ -107,14 +110,16 @@ func TestErrorGettingUser(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodGet, "/", nil) // nolint: noctx
 	googleHandler.ServeHTTP(w, req.WithContext(ctx))
-	assert.Equal(t, ErrFailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), ErrFailureHandlerCalled))
 }
 
 func TestValidateResponse(t *testing.T) {
-	assert.Equal(t, nil, validateResponse(&google.Userinfo{Id: "123", VerifiedEmail: new(true)}, nil))
-	assert.Equal(t, ErrEmailNotVerified, validateResponse(&google.Userinfo{Id: "123"}, nil))
-	assert.Equal(t, ErrEmailNotVerified, validateResponse(&google.Userinfo{Id: "123", VerifiedEmail: new(false)}, nil))
-	assert.Equal(t, ErrUnableToGetGoogleUser, validateResponse(nil, ErrServerError))
-	assert.Equal(t, ErrCannotValidateGoogleUser, validateResponse(nil, nil))
-	assert.Equal(t, ErrCannotValidateGoogleUser, validateResponse(&google.Userinfo{Name: "Ben"}, nil))
+	t.Parallel()
+
+	assert.NilError(t, validateResponse(&google.Userinfo{Id: "123", VerifiedEmail: new(true)}, nil))
+	assert.Check(t, is.ErrorIs(validateResponse(&google.Userinfo{Id: "123"}, nil), ErrEmailNotVerified))
+	assert.Check(t, is.ErrorIs(validateResponse(&google.Userinfo{Id: "123", VerifiedEmail: new(false)}, nil), ErrEmailNotVerified))
+	assert.Check(t, is.ErrorIs(validateResponse(nil, ErrServerError), ErrUnableToGetGoogleUser))
+	assert.Check(t, is.ErrorIs(validateResponse(nil, nil), ErrCannotValidateGoogleUser))
+	assert.Check(t, is.ErrorIs(validateResponse(&google.Userinfo{Name: "Ben"}, nil), ErrCannotValidateGoogleUser))
 }

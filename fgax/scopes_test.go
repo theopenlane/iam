@@ -1,10 +1,10 @@
 package fgax
 
 import (
-	"slices"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 var testRelations = []string{
@@ -22,6 +22,8 @@ var testRelations = []string{
 }
 
 func TestNormalizeScope(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		scope string
 		want  string
@@ -41,19 +43,25 @@ func TestNormalizeScope(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.scope, func(t *testing.T) {
-			assert.Equal(t, tc.want, NormalizeScope(tc.scope))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(NormalizeScope(tc.scope), tc.want))
 		})
 	}
 }
 
 func TestScopeAliasesIsACopy(t *testing.T) {
+	t.Parallel()
+
 	aliases := ScopeAliases()
 	aliases[ReadScope] = "changed"
 
-	assert.Equal(t, CanView, NormalizeScope(ReadScope))
+	assert.Check(t, is.Equal(NormalizeScope(ReadScope), CanView))
 }
 
 func TestScopeRelation(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		relation string
 		object   string
@@ -67,12 +75,16 @@ func TestScopeRelation(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.want, func(t *testing.T) {
-			assert.Equal(t, tc.want, ScopeRelation(tc.relation, tc.object))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(ScopeRelation(tc.relation, tc.object), tc.want))
 		})
 	}
 }
 
 func TestParseScopeRelation(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		scope        string
 		wantRelation string
@@ -89,35 +101,45 @@ func TestParseScopeRelation(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.scope, func(t *testing.T) {
+			t.Parallel()
+
 			relation, object, ok := ParseScopeRelation(tc.scope)
-			assert.Equal(t, tc.wantOK, ok)
-			assert.Equal(t, tc.wantRelation, relation)
-			assert.Equal(t, tc.wantObject, object)
+			assert.Check(t, is.Equal(ok, tc.wantOK))
+			assert.Check(t, is.Equal(relation, tc.wantRelation))
+			assert.Check(t, is.Equal(object, tc.wantObject))
 		})
 	}
 }
 
 func TestScopeOptions(t *testing.T) {
-	opts := ScopeOptions(testRelations)
+	t.Parallel()
 
-	assert.Equal(t, []string{DeleteScope, ReadScope, WriteScope}, opts["control"])
-	assert.Equal(t, []string{ReadScope, WriteScope}, opts["organization"])
-	assert.Equal(t, []string{DeleteScope, ReadScope}, opts["api_token"])
-	assert.NotContains(t, opts, "")
-	assert.Empty(t, ScopeOptions(nil))
+	assert.Check(t, is.DeepEqual(ScopeOptions(testRelations), map[string][]string{
+		"control":      {DeleteScope, ReadScope, WriteScope},
+		"organization": {ReadScope, WriteScope},
+		"api_token":    {DeleteScope, ReadScope},
+	}))
+	assert.Check(t, is.Len(ScopeOptions(nil), 0))
 }
 
 func TestScopeList(t *testing.T) {
-	scopes := ScopeList(testRelations)
+	t.Parallel()
 
-	assert.Contains(t, scopes, "control:read")
-	assert.Contains(t, scopes, "api_token:delete")
-	assert.NotContains(t, scopes, "control:create")
-	assert.True(t, slices.IsSorted(scopes))
-	assert.Empty(t, ScopeList(nil))
+	assert.Check(t, is.DeepEqual(ScopeList(testRelations), []string{
+		"api_token:delete",
+		"api_token:read",
+		"control:delete",
+		"control:read",
+		"control:write",
+		"organization:read",
+		"organization:write",
+	}))
+	assert.Check(t, is.Len(ScopeList(nil), 0))
 }
 
 func TestCreateOptions(t *testing.T) {
-	assert.Equal(t, []string{"control", "risk"}, CreateOptions(testRelations))
-	assert.Empty(t, CreateOptions(nil))
+	t.Parallel()
+
+	assert.Check(t, is.DeepEqual(CreateOptions(testRelations), []string{"control", "risk"}))
+	assert.Check(t, is.Len(CreateOptions(nil), 0))
 }

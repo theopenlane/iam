@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"golang.org/x/oauth2"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/utils/testutils"
 
@@ -23,6 +23,8 @@ const (
 )
 
 func TestLoginHandler(t *testing.T) {
+	t.Parallel()
+
 	expectedState := "state_val"
 	expectedRedirect := "https://api.example.com/authorize?client_id=client_id&redirect_uri=redirect_url&response_type=code&state=state_val"
 	config := &oauth2.Config{
@@ -43,19 +45,19 @@ func TestLoginHandler(t *testing.T) {
 	ctx := WithState(context.Background(), expectedState)
 	loginHandler.ServeHTTP(w, req.WithContext(ctx))
 
-	assert.Equal(t, http.StatusFound, w.Code)
-	assert.Equal(t, expectedRedirect, w.Result().Header.Get("Location")) // nolint: bodyclose
+	assert.Check(t, is.Equal(w.Code, http.StatusFound))
+	assert.Check(t, is.Equal(w.Result().Header.Get("Location"), expectedRedirect)) // nolint: bodyclose
 }
 
 func TestLoginState(t *testing.T) {
+	t.Parallel()
+
 	config := &oauth2.Config{}
 	failure := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			assert.Equal(t, "oauth2: context missing state value", err.Error())
-		}
+		assert.Error(t, err, "oauth2: context missing state value")
 
 		fmt.Fprint(w, FailureHandlerCalled)
 	}
@@ -64,10 +66,12 @@ func TestLoginState(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil) // nolint: noctx
 	loginHandler.ServeHTTP(w, req.WithContext(req.Context()))
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 }
 
 func TestCallbackHandler(t *testing.T) {
+	t.Parallel()
+
 	jsonData := `{
        "access_token":"2YotnFZFEjr1zCsicMWpAA",
        "token_type":"example",
@@ -92,11 +96,11 @@ func TestCallbackHandler(t *testing.T) {
 	success := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		token, err := TokenFromContext(ctx)
-		assert.Equal(t, expectedToken.AccessToken, token.AccessToken)
-		assert.Equal(t, expectedToken.TokenType, token.Type())
-		assert.Equal(t, expectedToken.RefreshToken, token.RefreshToken)
+		assert.Check(t, is.Equal(token.AccessToken, expectedToken.AccessToken))
+		assert.Check(t, is.Equal(token.Type(), expectedToken.TokenType))
+		assert.Check(t, is.Equal(token.RefreshToken, expectedToken.RefreshToken))
 		// real oauth2.Token populates internal raw field and unmockable Expiry time
-		assert.Nil(t, err)
+		assert.NilError(t, err)
 		fmt.Fprint(w, SuccessHandlerCalled)
 	}
 
@@ -106,19 +110,19 @@ func TestCallbackHandler(t *testing.T) {
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, CodePath, nil) // nolint: noctx
 	ctx := WithState(context.Background(), "d4e5f6")
 	callbackHandler.ServeHTTP(w, req.WithContext(ctx))
-	assert.Equal(t, SuccessHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), SuccessHandlerCalled))
 }
 
 func TestParseCallback(t *testing.T) {
+	t.Parallel()
+
 	config := &oauth2.Config{}
 	success := testutils.AssertSuccessNotCalled(t)
 	failure := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			assert.Equal(t, "oauth2: request missing code or state", err.Error())
-		}
+		assert.Error(t, err, "oauth2: request missing code or state")
 
 		fmt.Fprint(w, FailureHandlerCalled)
 	}
@@ -127,24 +131,24 @@ func TestParseCallback(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "/?code=any_code", nil)
 	callbackHandler.ServeHTTP(w, req.WithContext(req.Context()))
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 
 	w = httptest.NewRecorder()
 	req, _ = http.NewRequestWithContext(req.Context(), http.MethodGet, "/?state=any_state", nil)
 	callbackHandler.ServeHTTP(w, req.WithContext(req.Context()))
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 }
 
 func TestStateHandler(t *testing.T) {
+	t.Parallel()
+
 	config := &oauth2.Config{}
 	success := testutils.AssertSuccessNotCalled(t)
 	failure := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			assert.Equal(t, "oauth2: context missing state value", err.Error())
-		}
+		assert.Error(t, err, "oauth2: context missing state value")
 
 		fmt.Fprint(w, FailureHandlerCalled)
 	}
@@ -153,19 +157,19 @@ func TestStateHandler(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, CodePath, nil) // nolint: noctx
 	callbackHandler.ServeHTTP(w, req.WithContext(req.Context()))
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 }
 
 func TestStateFromContext(t *testing.T) {
+	t.Parallel()
+
 	config := &oauth2.Config{}
 	success := testutils.AssertSuccessNotCalled(t)
 	failure := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			assert.Equal(t, "oauth2: invalid oauth2 state parameter", err.Error())
-		}
+		assert.Error(t, err, "oauth2: invalid oauth2 state parameter")
 
 		fmt.Fprint(w, FailureHandlerCalled)
 	}
@@ -175,10 +179,12 @@ func TestStateFromContext(t *testing.T) {
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, CodePath, nil) // nolint: noctx
 	ctx := WithState(context.Background(), "differentState")
 	callbackHandler.ServeHTTP(w, req.WithContext(ctx))
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 }
 
 func TestTokenExchange(t *testing.T) {
+	t.Parallel()
+
 	_, server := testutils.NewErrorServer("oAuth is no auth'in", http.StatusInternalServerError)
 	defer server.Close()
 
@@ -192,10 +198,8 @@ func TestTokenExchange(t *testing.T) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			// error from golang.org/x/oauth2 config.Exchange as provider is down
-			assert.True(t, strings.HasPrefix(err.Error(), "oauth2: cannot fetch token"))
-		}
+		// error from golang.org/x/oauth2 config.Exchange as provider is down
+		assert.ErrorContains(t, err, "oauth2: cannot fetch token")
 
 		fmt.Fprint(w, FailureHandlerCalled)
 	}
@@ -205,16 +209,20 @@ func TestTokenExchange(t *testing.T) {
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, CodePath, nil) // nolint: noctx
 	ctx := WithState(context.Background(), "d4e5f6")
 	callbackHandler.ServeHTTP(w, req.WithContext(ctx))
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 }
 
 func TestStateHandlerBindsStateToCookie(t *testing.T) {
+	t.Parallel()
+
 	cookieConfig := sessions.CookieConfig{Name: "oauth_state", Path: "/", MaxAge: 60, HTTPOnly: true, SameSite: http.SameSiteLaxMode}
 
 	t.Run("callback state must match the cookie, not the query", func(t *testing.T) {
+		t.Parallel()
+
 		success := testutils.AssertSuccessNotCalled(t)
 		failure := func(w http.ResponseWriter, req *http.Request) {
-			assert.Equal(t, ErrInvalidState, ErrorFromContext(req.Context()))
+			assert.Check(t, is.ErrorIs(ErrorFromContext(req.Context()), ErrInvalidState))
 			fmt.Fprint(w, FailureHandlerCalled)
 		}
 
@@ -224,15 +232,17 @@ func TestStateHandlerBindsStateToCookie(t *testing.T) {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/?code=any_code&state=attacker", nil)
 		handler.ServeHTTP(w, req)
-		assert.Equal(t, FailureHandlerCalled, w.Body.String())
+		assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 	})
 
 	t.Run("state cookie issued on login is accepted on callback", func(t *testing.T) {
+		t.Parallel()
+
 		var issued string
 
 		capture := http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
 			state, err := StateFromContext(req.Context())
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			issued = state
 		})
@@ -242,8 +252,8 @@ func TestStateHandlerBindsStateToCookie(t *testing.T) {
 		StateHandler(cookieConfig, capture).ServeHTTP(w, req)
 
 		cookies := w.Result().Cookies() //nolint:bodyclose
-		assert.Len(t, cookies, 1)
-		assert.Equal(t, issued, cookies[0].Value)
+		assert.Assert(t, is.Len(cookies, 1))
+		assert.Check(t, is.Equal(cookies[0].Value, issued))
 
 		server := NewAccessTokenServer(t, `{"access_token":"tok","token_type":"bearer"}`)
 		defer server.Close()
@@ -256,6 +266,6 @@ func TestStateHandlerBindsStateToCookie(t *testing.T) {
 		req = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/callback?code=any_code&state="+issued, nil)
 		req.AddCookie(cookies[0])
 		StateHandler(cookieConfig, CallbackHandler(config, http.HandlerFunc(success), failure)).ServeHTTP(w, req)
-		assert.Equal(t, SuccessHandlerCalled, w.Body.String())
+		assert.Check(t, is.Equal(w.Body.String(), SuccessHandlerCalled))
 	})
 }

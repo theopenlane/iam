@@ -3,10 +3,13 @@ package entfga
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestHasMutationInputSet(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name     string
 		input    any
@@ -36,13 +39,17 @@ func TestHasMutationInputSet(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := hasMutationInputSet(tc.input)
-			assert.Equal(t, tc.expected, result)
+			assert.Check(t, is.Equal(result, tc.expected))
 		})
 	}
 }
 
 func TestExtractDefaultObjectType(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name     string
 		input    any
@@ -87,8 +94,10 @@ func TestExtractDefaultObjectType(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := extractDefaultObjectType(tc.input)
-			assert.Equal(t, tc.expected, result)
+			assert.Check(t, is.Equal(result, tc.expected))
 		})
 	}
 }

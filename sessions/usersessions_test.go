@@ -6,13 +6,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	echo "github.com/theopenlane/echox"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/sessions"
 )
@@ -87,167 +89,179 @@ func (h *indexWriteHook) ProcessPipelineHook(next redis.ProcessPipelineHook) red
 }
 
 func TestUserSessionIndex(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("add, ttl and remove", func(t *testing.T) {
-		ps := sessions.NewStore(newRedisClient())
+		t.Parallel()
 
-		defer mr.Close()
+		rc, mr := newRedisClient(t)
+		ps := sessions.NewStore(rc)
 
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "s1", time.Hour))
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "s2", time.Hour))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "s1", time.Hour))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "s2", time.Hour))
 
 		members, err := mr.ZMembers(sessions.UserSessionsKey("u1"))
-		require.NoError(t, err)
-		assert.ElementsMatch(t, []string{"s1", "s2"}, members)
-		assert.Equal(t, time.Hour, mr.TTL(sessions.UserSessionsKey("u1")))
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(members, []string{"s1", "s2"}, cmpopts.SortSlices(strings.Compare)))
+		assert.Check(t, is.Equal(mr.TTL(sessions.UserSessionsKey("u1")), time.Hour))
 
-		require.NoError(t, ps.RemoveUserSession(ctx, "u1", "s1"))
+		assert.NilError(t, ps.RemoveUserSession(ctx, "u1", "s1"))
 
 		members, err = mr.ZMembers(sessions.UserSessionsKey("u1"))
-		require.NoError(t, err)
-		assert.Equal(t, []string{"s2"}, members)
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(members, []string{"s2"}))
 	})
 
 	t.Run("a shorter lived session never shortens the index expiry", func(t *testing.T) {
-		ps := sessions.NewStore(newRedisClient())
+		t.Parallel()
 
-		defer mr.Close()
+		rc, mr := newRedisClient(t)
+		ps := sessions.NewStore(rc)
 
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "long", time.Hour))
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "short", time.Minute))
-		assert.Equal(t, time.Hour, mr.TTL(sessions.UserSessionsKey("u1")))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "long", time.Hour))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "short", time.Minute))
+		assert.Check(t, is.Equal(mr.TTL(sessions.UserSessionsKey("u1")), time.Hour))
 
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "longer", 2*time.Hour))
-		assert.Equal(t, 2*time.Hour, mr.TTL(sessions.UserSessionsKey("u1")))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "longer", 2*time.Hour))
+		assert.Check(t, is.Equal(mr.TTL(sessions.UserSessionsKey("u1")), 2*time.Hour))
 	})
 
 	t.Run("entries whose expiry has passed are dropped on the next add", func(t *testing.T) {
-		ps := sessions.NewStore(newRedisClient())
+		t.Parallel()
 
-		defer mr.Close()
+		rc, mr := newRedisClient(t)
+		ps := sessions.NewStore(rc)
 
 		// an entry recorded with an expiry in the past stands in for a session that has since expired
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "live", time.Hour))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "live", time.Hour))
 
 		_, err := mr.ZAdd(sessions.UserSessionsKey("u1"), float64(time.Now().Add(-time.Minute).Unix()), "stale")
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "new", time.Hour))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "new", time.Hour))
 
 		members, err := mr.ZMembers(sessions.UserSessionsKey("u1"))
-		require.NoError(t, err)
-		assert.ElementsMatch(t, []string{"live", "new"}, members)
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(members, []string{"live", "new"}, cmpopts.SortSlices(strings.Compare)))
 	})
 
 	t.Run("delete removes every session key and the index", func(t *testing.T) {
-		ps := sessions.NewStore(newRedisClient())
+		t.Parallel()
 
-		defer mr.Close()
+		rc, mr := newRedisClient(t)
+		ps := sessions.NewStore(rc)
 
 		for _, id := range []string{"s1", "s2"} {
-			require.NoError(t, ps.StoreSessionWithExpiration(ctx, id, "u1", time.Hour))
-			require.NoError(t, ps.AddUserSession(ctx, "u1", id, time.Hour))
+			assert.NilError(t, ps.StoreSessionWithExpiration(ctx, id, "u1", time.Hour))
+			assert.NilError(t, ps.AddUserSession(ctx, "u1", id, time.Hour))
 		}
 
-		require.NoError(t, ps.StoreSessionWithExpiration(ctx, "other", "u2", time.Hour))
-		require.NoError(t, ps.AddUserSession(ctx, "u2", "other", time.Hour))
+		assert.NilError(t, ps.StoreSessionWithExpiration(ctx, "other", "u2", time.Hour))
+		assert.NilError(t, ps.AddUserSession(ctx, "u2", "other", time.Hour))
 
-		require.NoError(t, ps.DeleteUserSessions(ctx, "u1"))
+		assert.NilError(t, ps.DeleteUserSessions(ctx, "u1"))
 
-		assert.False(t, mr.Exists("s1"))
-		assert.False(t, mr.Exists("s2"))
-		assert.False(t, mr.Exists(sessions.UserSessionsKey("u1")))
-		assert.True(t, mr.Exists("other"))
-		assert.True(t, mr.Exists(sessions.UserSessionsKey("u2")))
+		assert.Check(t, !mr.Exists("s1"))
+		assert.Check(t, !mr.Exists("s2"))
+		assert.Check(t, !mr.Exists(sessions.UserSessionsKey("u1")))
+		assert.Check(t, mr.Exists("other"))
+		assert.Check(t, mr.Exists(sessions.UserSessionsKey("u2")))
 	})
 
 	t.Run("delete restarts when a session is added while it is in flight", func(t *testing.T) {
-		client := newRedisClient()
+		t.Parallel()
+
+		client, mr := newRedisClient(t)
 		ps := sessions.NewStore(client)
 
-		defer mr.Close()
-
-		require.NoError(t, ps.StoreSessionWithExpiration(ctx, "s1", "u1", time.Hour))
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "s1", time.Hour))
+		assert.NilError(t, ps.StoreSessionWithExpiration(ctx, "s1", "u1", time.Hour))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "s1", time.Hour))
 
 		hook := &indexWriteHook{other: redis.NewClient(&redis.Options{Addr: mr.Addr()}), userID: "u1", times: 1}
 		client.AddHook(hook)
 
-		require.NoError(t, ps.DeleteUserSessions(ctx, "u1"))
+		assert.NilError(t, ps.DeleteUserSessions(ctx, "u1"))
 
 		// the first attempt was abandoned, the second also removed the session added in between
-		assert.Equal(t, 2, hook.reads)
-		assert.Empty(t, mr.Keys())
+		assert.Check(t, is.Equal(hook.reads, 2))
+		assert.Check(t, is.Len(mr.Keys(), 0))
 	})
 
 	t.Run("delete gives up when the index keeps changing", func(t *testing.T) {
-		client := newRedisClient()
+		t.Parallel()
+
+		client, mr := newRedisClient(t)
 		ps := sessions.NewStore(client)
 
-		defer mr.Close()
-
-		require.NoError(t, ps.AddUserSession(ctx, "u1", "s1", time.Hour))
+		assert.NilError(t, ps.AddUserSession(ctx, "u1", "s1", time.Hour))
 
 		hook := &indexWriteHook{other: redis.NewClient(&redis.Options{Addr: mr.Addr()}), userID: "u1", times: 100}
 		client.AddHook(hook)
 
-		assert.ErrorIs(t, ps.DeleteUserSessions(ctx, "u1"), redis.TxFailedErr)
-		assert.True(t, mr.Exists(sessions.UserSessionsKey("u1")))
+		assert.Check(t, is.ErrorIs(ps.DeleteUserSessions(ctx, "u1"), redis.TxFailedErr))
+		assert.Check(t, mr.Exists(sessions.UserSessionsKey("u1")))
 	})
 
 	t.Run("delete with no sessions is a no-op", func(t *testing.T) {
-		ps := sessions.NewStore(newRedisClient())
+		t.Parallel()
 
-		defer mr.Close()
+		rc, _ := newRedisClient(t)
+		ps := sessions.NewStore(rc)
 
-		require.NoError(t, ps.DeleteUserSessions(ctx, "nobody"))
+		assert.NilError(t, ps.DeleteUserSessions(ctx, "nobody"))
 	})
 }
 
 func TestSessionConfigUserSessions(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("create populates the index and destroy session removes the entry", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		req := requestWithSessionCookie(t, sc, "user-1")
 
 		session, err := sc.SessionManager.Get(req, sc.CookieConfig.Name)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		sessionID := sc.SessionManager.GetSessionIDFromCookie(session)
 
 		members, err := mr.ZMembers(sessions.UserSessionsKey("user-1"))
-		require.NoError(t, err)
-		assert.Equal(t, []string{sessionID}, members)
-		assert.Positive(t, mr.TTL(sessions.UserSessionsKey("user-1")))
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(members, []string{sessionID}))
+		assert.Check(t, mr.TTL(sessions.UserSessionsKey("user-1")) > 0)
 
-		require.NoError(t, sc.DestroySession(ctx, httptest.NewRecorder(), req))
+		assert.NilError(t, sc.DestroySession(ctx, httptest.NewRecorder(), req))
 
-		assert.False(t, mr.Exists(sessions.UserSessionsKey("user-1")))
+		assert.Check(t, !mr.Exists(sessions.UserSessionsKey("user-1")))
 
 		// destroying a session that is already gone stays a successful no-op
-		require.NoError(t, sc.DestroySession(ctx, httptest.NewRecorder(), req))
+		assert.NilError(t, sc.DestroySession(ctx, httptest.NewRecorder(), req))
 	})
 
 	t.Run("create fails and sets no cookie when the index cannot be written", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		sc.RedisStore = failingIndexStore{sc.RedisStore}
 
 		rec := httptest.NewRecorder()
 		_, err := sc.CreateAndStoreSession(ctx, rec, "user-1")
 
-		assert.ErrorIs(t, err, errUserSessionIndex)
-		assert.Empty(t, rec.Result().Cookies())
+		assert.Check(t, is.ErrorIs(err, errUserSessionIndex))
+		assert.Check(t, is.Len(rec.Result().Cookies(), 0))
 	})
 
 	t.Run("destroy session surfaces an index removal failure and keeps the cookie", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		req := requestWithSessionCookie(t, sc, "user-1")
 
@@ -256,13 +270,14 @@ func TestSessionConfigUserSessions(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 
-		assert.ErrorIs(t, failing.DestroySession(ctx, rec, req), errUserSessionIndex)
-		assert.Empty(t, rec.Result().Cookies())
+		assert.Check(t, is.ErrorIs(failing.DestroySession(ctx, rec, req), errUserSessionIndex))
+		assert.Check(t, is.Len(rec.Result().Cookies(), 0))
 	})
 
 	t.Run("sliding a session extends the index expiry", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		req := requestWithSessionCookie(t, sc, "user-1")
 
@@ -272,14 +287,15 @@ func TestSessionConfigUserSessions(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		handler := func(c echo.Context) error { return c.String(http.StatusOK, "ok") }
-		require.NoError(t, sessions.LoadAndSaveWithConfig(sc)(handler)(echo.New().NewContext(req, rec)))
+		assert.NilError(t, sessions.LoadAndSaveWithConfig(sc)(handler)(echo.New().NewContext(req, rec)))
 
-		assert.Greater(t, mr.TTL(sessions.UserSessionsKey("user-1")), before)
+		assert.Check(t, mr.TTL(sessions.UserSessionsKey("user-1")) > before)
 	})
 
 	t.Run("sliding a session sets no cookie when the index cannot be written", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		req := requestWithSessionCookie(t, sc, "user-1")
 
@@ -287,15 +303,16 @@ func TestSessionConfigUserSessions(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		handler := func(c echo.Context) error { return c.String(http.StatusOK, "ok") }
-		require.NoError(t, sessions.LoadAndSaveWithConfig(sc)(handler)(echo.New().NewContext(req, rec)))
+		assert.NilError(t, sessions.LoadAndSaveWithConfig(sc)(handler)(echo.New().NewContext(req, rec)))
 
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Empty(t, sessionCookies(rec, sc.CookieConfig.Name))
+		assert.Check(t, is.Equal(rec.Code, http.StatusOK))
+		assert.Check(t, is.Len(sessionCookies(rec, sc.CookieConfig.Name), 0))
 	})
 
 	t.Run("renewing a session indexes the new id and shortens the superseded entry to the grace period", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		sc.RenewalInterval = 0
 
@@ -304,47 +321,48 @@ func TestSessionConfigUserSessions(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		handler := func(c echo.Context) error { return c.String(http.StatusOK, "ok") }
-		require.NoError(t, sessions.LoadAndSaveWithConfig(sc)(handler)(echo.New().NewContext(req, rec)))
+		assert.NilError(t, sessions.LoadAndSaveWithConfig(sc)(handler)(echo.New().NewContext(req, rec)))
 
 		cookies := sessionCookies(rec, sc.CookieConfig.Name)
-		require.Len(t, cookies, 1)
+		assert.Assert(t, is.Len(cookies, 1))
 
 		newID := sessionIDFromCookie(t, sc, cookies[0])
 
 		members, err := mr.ZMembers(sessions.UserSessionsKey("user-1"))
-		require.NoError(t, err)
-		assert.ElementsMatch(t, []string{oldID, newID}, members)
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(members, []string{oldID, newID}, cmpopts.SortSlices(strings.Compare)))
 
 		graceDeadline := float64(time.Now().Add(sc.RenewalGrace).Unix())
 
 		oldScore, err := mr.ZScore(sessions.UserSessionsKey("user-1"), oldID)
-		require.NoError(t, err)
-		assert.LessOrEqual(t, oldScore, graceDeadline)
+		assert.NilError(t, err)
+		assert.Check(t, oldScore <= graceDeadline)
 
 		newScore, err := mr.ZScore(sessions.UserSessionsKey("user-1"), newID)
-		require.NoError(t, err)
-		assert.Greater(t, newScore, graceDeadline)
+		assert.NilError(t, err)
+		assert.Check(t, newScore > graceDeadline)
 
 		// both the superseded and the renewed session are removed with the user's sessions
-		require.NoError(t, sc.DestroyUserSessions(ctx, "user-1"))
-		assert.Empty(t, mr.Keys())
+		assert.NilError(t, sc.DestroyUserSessions(ctx, "user-1"))
+		assert.Check(t, is.Len(mr.Keys(), 0))
 	})
 
 	t.Run("destroy user sessions leaves other users intact and stops the cookie loading", func(t *testing.T) {
+		t.Parallel()
+
 		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
 
 		reqA1 := requestWithSessionCookie(t, sc, "user-a")
 		reqA2 := requestWithSessionCookie(t, sc, "user-a")
 		reqB := requestWithSessionCookie(t, sc, "user-b")
 
-		require.Len(t, mr.Keys(), 5)
+		assert.Assert(t, is.Len(mr.Keys(), 5))
 
-		require.NoError(t, sc.DestroyUserSessions(ctx, "user-a"))
+		assert.NilError(t, sc.DestroyUserSessions(ctx, "user-a"))
 
-		assert.False(t, mr.Exists(sessions.UserSessionsKey("user-a")))
-		assert.True(t, mr.Exists(sessions.UserSessionsKey("user-b")))
-		assert.Len(t, mr.Keys(), 2)
+		assert.Check(t, !mr.Exists(sessions.UserSessionsKey("user-a")))
+		assert.Check(t, mr.Exists(sessions.UserSessionsKey("user-b")))
+		assert.Check(t, is.Len(mr.Keys(), 2))
 
 		middleware := sessions.LoadAndSaveWithConfig(sc)
 		handler := func(c echo.Context) error { return c.String(http.StatusOK, "ok") }
@@ -352,11 +370,11 @@ func TestSessionConfigUserSessions(t *testing.T) {
 
 		for _, req := range []*http.Request{reqA1, reqA2} {
 			rec := httptest.NewRecorder()
-			assert.Error(t, middleware(handler)(e.NewContext(req, rec)))
+			assert.Assert(t, middleware(handler)(e.NewContext(req, rec)) != nil)
 		}
 
 		rec := httptest.NewRecorder()
-		require.NoError(t, middleware(handler)(e.NewContext(reqB, rec)))
-		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.NilError(t, middleware(handler)(e.NewContext(reqB, rec)))
+		assert.Check(t, is.Equal(rec.Code, http.StatusOK))
 	})
 }

@@ -1,14 +1,20 @@
 package tokens
 
 import (
+	"errors"
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/theopenlane/utils/ulids"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
+var errTestAnError = errors.New("assert.AnError general error for testing")
+
 func TestImpersonationClaims(t *testing.T) {
+	t.Parallel()
+
 	claims := &ImpersonationClaims{
 		UserID:            ulids.New().String(),
 		OrgID:             ulids.New().String(),
@@ -23,49 +29,51 @@ func TestImpersonationClaims(t *testing.T) {
 
 	t.Run("ParseUserID", func(t *testing.T) {
 		userID := claims.ParseUserID()
-		assert.NotEqual(t, ulids.Null, userID)
-		assert.Equal(t, claims.UserID, userID.String())
+		assert.Check(t, ulids.Null != userID)
+		assert.Check(t, is.Equal(userID.String(), claims.UserID))
 	})
 
 	t.Run("ParseOrgID", func(t *testing.T) {
 		orgID := claims.ParseOrgID()
-		assert.NotEqual(t, ulids.Null, orgID)
-		assert.Equal(t, claims.OrgID, orgID.String())
+		assert.Check(t, ulids.Null != orgID)
+		assert.Check(t, is.Equal(orgID.String(), claims.OrgID))
 	})
 
 	t.Run("ParseImpersonatorID", func(t *testing.T) {
 		impersonatorID := claims.ParseImpersonatorID()
-		assert.NotEqual(t, ulids.Null, impersonatorID)
-		assert.Equal(t, claims.ImpersonatorID, impersonatorID.String())
+		assert.Check(t, ulids.Null != impersonatorID)
+		assert.Check(t, is.Equal(impersonatorID.String(), claims.ImpersonatorID))
 	})
 
 	t.Run("GetSessionID", func(t *testing.T) {
-		assert.Equal(t, claims.SessionID, claims.GetSessionID())
+		assert.Check(t, is.Equal(claims.GetSessionID(), claims.SessionID))
 	})
 
 	t.Run("IsJobImpersonation", func(t *testing.T) {
 		claims.Type = "job"
-		assert.True(t, claims.IsJobImpersonation())
-		assert.False(t, claims.IsSupportImpersonation())
-		assert.False(t, claims.IsAdminImpersonation())
+		assert.Check(t, claims.IsJobImpersonation())
+		assert.Check(t, !claims.IsSupportImpersonation())
+		assert.Check(t, !claims.IsAdminImpersonation())
 	})
 
 	t.Run("IsSupportImpersonation", func(t *testing.T) {
 		claims.Type = "support"
-		assert.True(t, claims.IsSupportImpersonation())
-		assert.False(t, claims.IsJobImpersonation())
-		assert.False(t, claims.IsAdminImpersonation())
+		assert.Check(t, claims.IsSupportImpersonation())
+		assert.Check(t, !claims.IsJobImpersonation())
+		assert.Check(t, !claims.IsAdminImpersonation())
 	})
 
 	t.Run("IsAdminImpersonation", func(t *testing.T) {
 		claims.Type = "admin"
-		assert.True(t, claims.IsAdminImpersonation())
-		assert.False(t, claims.IsJobImpersonation())
-		assert.False(t, claims.IsSupportImpersonation())
+		assert.Check(t, claims.IsAdminImpersonation())
+		assert.Check(t, !claims.IsJobImpersonation())
+		assert.Check(t, !claims.IsSupportImpersonation())
 	})
 }
 
 func TestImpersonationClaims_InvalidULIDs(t *testing.T) {
+	t.Parallel()
+
 	claims := &ImpersonationClaims{
 		UserID:         "invalid-ulid",
 		OrgID:          "also-invalid",
@@ -74,21 +82,23 @@ func TestImpersonationClaims_InvalidULIDs(t *testing.T) {
 
 	t.Run("ParseUserID with invalid ULID", func(t *testing.T) {
 		userID := claims.ParseUserID()
-		assert.Equal(t, ulids.Null, userID)
+		assert.Check(t, is.Equal(userID, ulids.Null))
 	})
 
 	t.Run("ParseOrgID with invalid ULID", func(t *testing.T) {
 		orgID := claims.ParseOrgID()
-		assert.Equal(t, ulids.Null, orgID)
+		assert.Check(t, is.Equal(orgID, ulids.Null))
 	})
 
 	t.Run("ParseImpersonatorID with invalid ULID", func(t *testing.T) {
 		impersonatorID := claims.ParseImpersonatorID()
-		assert.Equal(t, ulids.Null, impersonatorID)
+		assert.Check(t, is.Equal(impersonatorID, ulids.Null))
 	})
 }
 
 func TestCreateImpersonationTokenOptions(t *testing.T) {
+	t.Parallel()
+
 	opts := CreateImpersonationTokenOptions{
 		ImpersonatorID:    "support123",
 		ImpersonatorEmail: "support@example.com",
@@ -102,18 +112,22 @@ func TestCreateImpersonationTokenOptions(t *testing.T) {
 	}
 
 	// Test that all fields are properly set
-	assert.Equal(t, "support123", opts.ImpersonatorID)
-	assert.Equal(t, "support@example.com", opts.ImpersonatorEmail)
-	assert.Equal(t, "user123", opts.TargetUserID)
-	assert.Equal(t, "user@example.com", opts.TargetUserEmail)
-	assert.Equal(t, "org123", opts.OrganizationID)
-	assert.Equal(t, "support", opts.Type)
-	assert.Equal(t, "debugging issue", opts.Reason)
-	assert.Equal(t, 4*time.Hour, opts.Duration)
-	assert.Equal(t, "original-token", opts.OriginalToken)
+	assert.Check(t, is.DeepEqual(opts, CreateImpersonationTokenOptions{
+		ImpersonatorID:    "support123",
+		ImpersonatorEmail: "support@example.com",
+		TargetUserID:      "user123",
+		TargetUserEmail:   "user@example.com",
+		OrganizationID:    "org123",
+		Type:              "support",
+		Reason:            "debugging issue",
+		Duration:          4 * time.Hour,
+		OriginalToken:     "original-token",
+	}))
 }
 
 func TestImpersonationTokenManager_DefaultDurations(t *testing.T) {
+	t.Parallel()
+
 	// This test verifies the default duration logic that would be used
 	// in CreateImpersonationToken when Duration is 0
 	tests := []struct {
@@ -159,12 +173,13 @@ func TestImpersonationTokenManager_DefaultDurations(t *testing.T) {
 				duration = 15 * time.Minute
 			}
 
-			assert.Equal(t, tt.expectedDuration, duration)
+			assert.Check(t, is.Equal(duration, tt.expectedDuration))
 		})
 	}
 }
 
 func TestImpersonationTokenManager_ValidationChecks(t *testing.T) {
+	t.Parallel()
 	// This test covers the validation logic that would be used
 	// in ValidateImpersonationToken
 	tests := []struct {
@@ -221,23 +236,23 @@ func TestImpersonationTokenManager_ValidationChecks(t *testing.T) {
 
 			switch {
 			case tt.claims.Type == "":
-				err = assert.AnError
+				err = errTestAnError
 
-				assert.Contains(t, "impersonation token missing type", "impersonation token missing type")
+				assert.Check(t, is.Contains("impersonation token missing type", "impersonation token missing type"))
 			case tt.claims.ImpersonatorID == "":
-				err = assert.AnError
+				err = errTestAnError
 
-				assert.Contains(t, "impersonation token missing impersonator ID", "impersonation token missing impersonator ID")
+				assert.Check(t, is.Contains("impersonation token missing impersonator ID", "impersonation token missing impersonator ID"))
 			case tt.claims.UserID == "":
-				err = assert.AnError
+				err = errTestAnError
 
-				assert.Contains(t, "impersonation token missing target user ID", "impersonation token missing target user ID")
+				assert.Check(t, is.Contains("impersonation token missing target user ID", "impersonation token missing target user ID"))
 			}
 
 			if tt.wantErr {
-				assert.Error(t, err)
+				assert.Check(t, is.ErrorIs(err, errTestAnError))
 			} else {
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 			}
 		})
 	}

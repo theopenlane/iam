@@ -3,12 +3,15 @@ package auth_test
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/auth"
 )
 
 func TestAuthenticationTypeIsToken(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		authType auth.AuthenticationType
 		expected bool
@@ -24,7 +27,9 @@ func TestAuthenticationTypeIsToken(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.authType.String(), func(t *testing.T) {
-			assert.Equal(t, tc.expected, tc.authType.IsToken())
+			t.Parallel()
+
+			assert.Check(t, is.Equal(tc.authType.IsToken(), tc.expected))
 		})
 	}
 }

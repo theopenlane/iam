@@ -5,7 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/utils/ulids"
 
@@ -13,6 +14,8 @@ import (
 )
 
 func TestNew(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name         string
 		sessionName  string
@@ -32,13 +35,15 @@ func TestNew(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			// test with a string first
 			cs := sessions.NewCookieStore[string](sessions.DefaultCookieConfig,
 				[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
 			session := cs.New(tc.sessionName)
 
-			assert.Equal(t, tc.expectedName, session.Name())
+			assert.Check(t, is.Equal(session.Name(), tc.expectedName))
 
 			// Again, with a string map
 			csMap := sessions.NewCookieStore[map[string]string](sessions.DefaultCookieConfig,
@@ -46,12 +51,14 @@ func TestNew(t *testing.T) {
 
 			sessionMap := csMap.New(tc.sessionName)
 
-			assert.Equal(t, tc.expectedName, sessionMap.Name())
+			assert.Check(t, is.Equal(sessionMap.Name(), tc.expectedName))
 		})
 	}
 }
 
 func TestNewSessionCookie(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name        string
 		sessionName string
@@ -80,6 +87,8 @@ func TestNewSessionCookie(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			// test with a string first
 			cs := sessions.NewCookieStore[string](sessions.DebugCookieConfig,
 				[]byte("my-signing-secret"), []byte("encryptionsecret"))
@@ -92,8 +101,8 @@ func TestNewSessionCookie(t *testing.T) {
 			name := cooky.Get(sessions.SessionNameKey)
 			session := cooky.Get("session")
 
-			assert.Equal(t, tc.name, name)
-			assert.Equal(t, tc.session, session)
+			assert.Check(t, is.Equal(name, tc.name))
+			assert.Check(t, is.Equal(session, tc.session))
 
 			// Again, with a string map
 			csMap := sessions.NewCookieStore[map[string]string](sessions.DebugCookieConfig,
@@ -108,13 +117,15 @@ func TestNewSessionCookie(t *testing.T) {
 				},
 			)
 
-			assert.Equal(t, tc.sessionName, cookyMap.Get(tc.session)[sessions.SessionNameKey])
-			assert.Equal(t, tc.userID, cookyMap.Get(tc.session)[sessions.UserIDKey])
+			assert.Check(t, is.Equal(cookyMap.Get(tc.session)[sessions.SessionNameKey], tc.sessionName))
+			assert.Check(t, is.Equal(cookyMap.Get(tc.session)[sessions.UserIDKey], tc.userID))
 		})
 	}
 }
 
 func TestSaveGet(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name        string
 		sessionName string
@@ -131,6 +142,8 @@ func TestSaveGet(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			cs := sessions.NewCookieStore[map[string]string](sessions.DebugCookieConfig,
 				[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -146,7 +159,7 @@ func TestSaveGet(t *testing.T) {
 			session.Set(tc.session, setSessionMap)
 
 			err := cs.Save(recorder, session)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			// Copy the Cookie over to a new Request
 			res := recorder.Result()
@@ -156,14 +169,16 @@ func TestSaveGet(t *testing.T) {
 			request := &http.Request{Header: http.Header{"Cookie": cooky}}
 
 			sess, err := cs.Get(request, tc.sessionName)
-			assert.NoError(t, err)
-			assert.Equal(t, tc.session, sess.GetKey())
-			assert.Equal(t, tc.sessionName, sess.Get(sess.GetKey())[sessions.SessionNameKey])
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(sess.GetKey(), tc.session))
+			assert.Check(t, is.Equal(sess.Get(sess.GetKey())[sessions.SessionNameKey], tc.sessionName))
 		})
 	}
 }
 
 func TestGetSessionIDFromCookie(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name        string
 		sessionName string
@@ -178,6 +193,8 @@ func TestGetSessionIDFromCookie(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			cs := sessions.NewCookieStore[map[string]string](sessions.DebugCookieConfig,
 				[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -194,7 +211,7 @@ func TestGetSessionIDFromCookie(t *testing.T) {
 			session.Set(sessionID, setSessionMap)
 
 			err := cs.Save(recorder, session)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			// Copy the Cookie over to a new Request
 			res := recorder.Result()
@@ -204,16 +221,18 @@ func TestGetSessionIDFromCookie(t *testing.T) {
 			request := &http.Request{Header: http.Header{"Cookie": cooky}}
 
 			session, err = cs.Get(request, tc.sessionName)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			id := cs.GetSessionIDFromCookie(session)
 
-			assert.Equal(t, sessionID, id)
+			assert.Check(t, is.Equal(id, sessionID))
 		})
 	}
 }
 
 func TestGetSessionDataFromCookie(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name        string
 		sessionName string
@@ -228,6 +247,8 @@ func TestGetSessionDataFromCookie(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			cs := sessions.NewCookieStore[map[string]string](sessions.DebugCookieConfig,
 				[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -244,7 +265,7 @@ func TestGetSessionDataFromCookie(t *testing.T) {
 			session.Set(sessionID, setSessionMap)
 
 			err := cs.Save(recorder, session)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			// Copy the Cookie over to a new Request
 			res := recorder.Result()
@@ -254,11 +275,11 @@ func TestGetSessionDataFromCookie(t *testing.T) {
 			request := &http.Request{Header: http.Header{"Cookie": cooky}}
 
 			session, err = cs.Get(request, tc.sessionName)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			sd := cs.GetSessionDataFromCookie(session)
 
-			assert.Equal(t, setSessionMap, sd)
+			assert.Check(t, is.DeepEqual(sd, setSessionMap))
 		})
 	}
 }

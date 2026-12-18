@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
+	"gotest.tools/v3/assert/opt"
 
 	ulids "github.com/theopenlane/utils/ulids"
 
@@ -15,91 +17,95 @@ import (
 var rusty = "rusty.shackleford@gmail.com"
 
 func TestVerificationToken(t *testing.T) {
+	t.Parallel()
+
 	// Test that the verification token is created correctly
 	token, err := tokens.NewVerificationToken(rusty)
-	require.NoError(t, err, "could not create verification token")
-	require.Equal(t, rusty, token.Email)
-	require.True(t, token.ExpiresAt.After(time.Now()))
-	require.Len(t, token.Nonce, 64)
+	assert.NilError(t, err, "could not create verification token")
+	assert.Equal(t, token.Email, rusty)
+	assert.Check(t, token.ExpiresAt.After(time.Now()))
+	assert.Check(t, is.Len(token.Nonce, 64))
 
 	// Test signing a token
 	signature, secret, err := token.Sign()
-	require.NoError(t, err, "failed to sign token")
-	require.NotEmpty(t, signature)
-	require.Len(t, secret, 128)
-	require.True(t, bytes.HasPrefix(secret, token.Nonce))
+	assert.NilError(t, err, "failed to sign token")
+	assert.Check(t, signature != "")
+	assert.Check(t, is.Len(secret, 128))
+	assert.Check(t, bytes.HasPrefix(secret, token.Nonce))
 
 	// Signing again should produce a different signature
 	differentSig, differentSecret, err := token.Sign()
-	require.NoError(t, err, "failed to sign token")
-	require.NotEqual(t, signature, differentSig, "expected different signatures")
-	require.NotEqual(t, secret, differentSecret, "expected different secrets")
+	assert.NilError(t, err, "failed to sign token")
+	assert.Check(t, signature != differentSig, "expected different signatures")
+	assert.Check(t, !bytes.Equal(secret, differentSecret), "expected different secrets")
 
 	// Verification should fail if the token is missing an email address
 	verify := &tokens.VerificationToken{
 		ExpiresAt: time.Now().AddDate(0, 0, 7),
 	}
-	require.ErrorIs(t, verify.Verify(signature, secret), tokens.ErrTokenMissingEmail, "expected error when token is missing email address")
+	assert.ErrorIs(t, verify.Verify(signature, secret), tokens.ErrTokenMissingEmail, "expected error when token is missing email address")
 
 	// Verification should fail if the token is expired
 	verify.Email = rusty
 	verify.ExpiresAt = time.Now().AddDate(0, 0, -1)
-	require.ErrorIs(t, verify.Verify(signature, secret), tokens.ErrTokenExpired, "expected error when token is expired")
+	assert.ErrorIs(t, verify.Verify(signature, secret), tokens.ErrTokenExpired, "expected error when token is expired")
 
 	// Verification should fail if the email is different
 	verify.Email = "sfunk@gmail.com"
 	verify.ExpiresAt = token.ExpiresAt
-	require.ErrorIs(t, verify.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when email is different")
+	assert.ErrorIs(t, verify.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when email is different")
 
 	// Verification should fail if the signature is not decodable
 	verify.Email = rusty
-	require.Error(t, verify.Verify("^&**(", secret), "expected error when signature is not decodable")
+	assert.ErrorContains(t, verify.Verify("^&**(", secret), "illegal base64 data", "expected error when signature is not decodable")
 
 	// Verification should fail if the signature was created with a different secret
-	require.ErrorIs(t, verify.Verify(differentSig, secret), tokens.ErrTokenInvalid, "expected error when signature was created with a different secret")
+	assert.ErrorIs(t, verify.Verify(differentSig, secret), tokens.ErrTokenInvalid, "expected error when signature was created with a different secret")
 
 	// Should error if the secret has the wrong length
-	require.ErrorIs(t, verify.Verify(signature, nil), tokens.ErrInvalidSecret, "expected error when secret is nil")
-	require.ErrorIs(t, verify.Verify(signature, []byte("wronglength")), tokens.ErrInvalidSecret, "expected error when secret is the wrong length")
+	assert.ErrorIs(t, verify.Verify(signature, nil), tokens.ErrInvalidSecret, "expected error when secret is nil")
+	assert.ErrorIs(t, verify.Verify(signature, []byte("wronglength")), tokens.ErrInvalidSecret, "expected error when secret is the wrong length")
 
 	// Verification should fail if the wrong secret is used
-	require.ErrorIs(t, verify.Verify(signature, differentSecret), tokens.ErrTokenInvalid, "expected error when wrong secret is used")
+	assert.ErrorIs(t, verify.Verify(signature, differentSecret), tokens.ErrTokenInvalid, "expected error when wrong secret is used")
 
 	// Successful verification
-	require.NoError(t, verify.Verify(signature, secret), "expected successful verification")
+	assert.NilError(t, verify.Verify(signature, secret), "expected successful verification")
 }
 
 func TestResetToken(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Valid Reset Token", func(t *testing.T) {
 		// Test that the reset token is created correctly
 		id := ulids.New()
 		token, err := tokens.NewResetToken(id)
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 
 		// Test signing a token
 		signature, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
+		assert.NilError(t, err, "failed to sign token")
 
 		// Signing again should produce a different signature
 		differentSig, differentSecret, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
-		require.NotEqual(t, signature, differentSig, "expected different signatures")
-		require.NotEqual(t, secret, differentSecret, "expected different secrets")
+		assert.NilError(t, err, "failed to sign token")
+		assert.Check(t, signature != differentSig, "expected different signatures")
+		assert.Check(t, !bytes.Equal(secret, differentSecret), "expected different secrets")
 
 		// Should be able to verify the token
-		require.NoError(t, token.Verify(signature, secret), "expected successful verification")
+		assert.NilError(t, token.Verify(signature, secret), "expected successful verification")
 	})
 
 	t.Run("Missing ID", func(t *testing.T) {
 		// Should fail to create a token without an ID
 		_, err := tokens.NewResetToken(ulids.Null)
-		require.ErrorIs(t, err, tokens.ErrMissingUserID, "expected error when token is missing ID")
+		assert.ErrorIs(t, err, tokens.ErrMissingUserID, "expected error when token is missing ID")
 	})
 
 	t.Run("Token Missing User ID", func(t *testing.T) {
 		// Token with missing user ID should be an error
 		token := &tokens.ResetToken{}
-		require.ErrorIs(t, token.Verify("", nil), tokens.ErrTokenMissingUserID, "expected error when token is missing ID")
+		assert.ErrorIs(t, token.Verify("", nil), tokens.ErrTokenMissingUserID, "expected error when token is missing ID")
 	})
 
 	t.Run("Token Expired", func(t *testing.T) {
@@ -108,90 +114,92 @@ func TestResetToken(t *testing.T) {
 			ExpiresAt: time.Now().AddDate(0, 0, -1),
 			UserID:    ulids.New(),
 		}
-		require.ErrorIs(t, token.Verify("", nil), tokens.ErrTokenExpired, "expected error when token is expired")
+		assert.ErrorIs(t, token.Verify("", nil), tokens.ErrTokenExpired, "expected error when token is expired")
 	})
 
 	t.Run("Wrong User ID", func(t *testing.T) {
 		// Sign a valid token
 		token, err := tokens.NewResetToken(ulids.New())
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		signature, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
+		assert.NilError(t, err, "failed to sign token")
 
 		// Verification should fail if the user ID is different
 		token.UserID = ulids.New()
-		require.ErrorIs(t, token.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when user ID is different")
+		assert.ErrorIs(t, token.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when user ID is different")
 	})
 
 	t.Run("Invalid Signature", func(t *testing.T) {
 		// Sign a valid token
 		token, err := tokens.NewResetToken(ulids.New())
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		_, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
+		assert.NilError(t, err, "failed to sign token")
 
 		// Verification should fail if the signature is not decodable
-		require.Error(t, token.Verify("^&**(", secret), "expected error when signature is not decodable")
+		assert.ErrorContains(t, token.Verify("^&**(", secret), "illegal base64 data", "expected error when signature is not decodable")
 
 		// Verification should fail if the signature was created with a different secret
 		otherToken, err := tokens.NewResetToken(token.UserID)
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		otherSig, _, err := otherToken.Sign()
-		require.NoError(t, err, "failed to sign token")
-		require.ErrorIs(t, token.Verify(otherSig, secret), tokens.ErrTokenInvalid, "expected error when signature was created with a different secret")
+		assert.NilError(t, err, "failed to sign token")
+		assert.ErrorIs(t, token.Verify(otherSig, secret), tokens.ErrTokenInvalid, "expected error when signature was created with a different secret")
 	})
 
 	t.Run("Invalid Secret", func(t *testing.T) {
 		// Sign a valid token
 		token, err := tokens.NewResetToken(ulids.New())
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		signature, _, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
+		assert.NilError(t, err, "failed to sign token")
 
 		// Should error if the secret has the wrong length
-		require.ErrorIs(t, token.Verify(signature, nil), tokens.ErrInvalidSecret, "expected error when secret is nil")
-		require.ErrorIs(t, token.Verify(signature, []byte("wronglength")), tokens.ErrInvalidSecret, "expected error when secret is the wrong length")
+		assert.ErrorIs(t, token.Verify(signature, nil), tokens.ErrInvalidSecret, "expected error when secret is nil")
+		assert.ErrorIs(t, token.Verify(signature, []byte("wronglength")), tokens.ErrInvalidSecret, "expected error when secret is the wrong length")
 
 		// Verification should fail if the wrong secret is used
 		otherToken, err := tokens.NewResetToken(token.UserID)
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		_, otherSecret, err := otherToken.Sign()
-		require.NoError(t, err, "failed to sign token")
-		require.ErrorIs(t, token.Verify(signature, otherSecret), tokens.ErrTokenInvalid, "expected error when wrong secret is used")
+		assert.NilError(t, err, "failed to sign token")
+		assert.ErrorIs(t, token.Verify(signature, otherSecret), tokens.ErrTokenInvalid, "expected error when wrong secret is used")
 	})
 }
 
 func TestInviteToken(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Valid Reset Token", func(t *testing.T) {
 		// Test that the reset token is created correctly
 		orgID := ulids.New()
 		token, err := tokens.NewOrgInvitationToken(rusty, orgID)
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 
 		// Test signing a token
 		signature, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
+		assert.NilError(t, err, "failed to sign token")
 
 		// Signing again should produce a different signature
 		differentSig, differentSecret, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
-		require.NotEqual(t, signature, differentSig, "expected different signatures")
-		require.NotEqual(t, secret, differentSecret, "expected different secrets")
+		assert.NilError(t, err, "failed to sign token")
+		assert.Check(t, signature != differentSig, "expected different signatures")
+		assert.Check(t, !bytes.Equal(secret, differentSecret), "expected different secrets")
 
 		// Should be able to verify the token
-		require.NoError(t, token.Verify(signature, secret), "expected successful verification")
+		assert.NilError(t, token.Verify(signature, secret), "expected successful verification")
 	})
 
 	t.Run("Missing ID", func(t *testing.T) {
 		// Should fail to create a token without an ID
 		_, err := tokens.NewOrgInvitationToken(rusty, ulids.Null)
-		require.ErrorIs(t, err, tokens.ErrInviteTokenMissingOrgID, "invite token is missing org id")
+		assert.ErrorIs(t, err, tokens.ErrInviteTokenMissingOrgID, "invite token is missing org id")
 	})
 
 	t.Run("Missing Email", func(t *testing.T) {
 		// Should fail to create a token without an ID
 		_, err := tokens.NewOrgInvitationToken("", ulids.New())
-		require.ErrorIs(t, err, tokens.ErrInviteTokenMissingEmail, "invite token is missing email")
+		assert.ErrorIs(t, err, tokens.ErrInviteTokenMissingEmail, "invite token is missing email")
 	})
 
 	t.Run("Token Expired", func(t *testing.T) {
@@ -201,60 +209,62 @@ func TestInviteToken(t *testing.T) {
 			OrgID:     ulids.New(),
 			Email:     rusty,
 		}
-		require.ErrorIs(t, token.Verify("", nil), tokens.ErrTokenExpired, "expected error when token is expired")
+		assert.ErrorIs(t, token.Verify("", nil), tokens.ErrTokenExpired, "expected error when token is expired")
 	})
 
 	t.Run("Wrong Org ID", func(t *testing.T) {
 		// Sign a valid token
 		token, err := tokens.NewOrgInvitationToken(rusty, ulids.New())
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		signature, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
+		assert.NilError(t, err, "failed to sign token")
 
 		// Verification should fail if the user ID is different
 		token.OrgID = ulids.New()
-		require.ErrorIs(t, token.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when user ID is different")
+		assert.ErrorIs(t, token.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when user ID is different")
 	})
 
 	t.Run("Invalid Signature", func(t *testing.T) {
 		// Sign a valid token
 		token, err := tokens.NewOrgInvitationToken(rusty, ulids.New())
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		_, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
+		assert.NilError(t, err, "failed to sign token")
 
 		// Verification should fail if the signature is not decodable
-		require.Error(t, token.Verify("^&**(", secret), "expected error when signature is not decodable")
+		assert.ErrorContains(t, token.Verify("^&**(", secret), "illegal base64 data", "expected error when signature is not decodable")
 
 		// Verification should fail if the signature was created with a different secret
 		otherToken, err := tokens.NewOrgInvitationToken(rusty, token.OrgID)
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		otherSig, _, err := otherToken.Sign()
-		require.NoError(t, err, "failed to sign token")
-		require.ErrorIs(t, token.Verify(otherSig, secret), tokens.ErrTokenInvalid, "expected error when signature was created with a different secret")
+		assert.NilError(t, err, "failed to sign token")
+		assert.ErrorIs(t, token.Verify(otherSig, secret), tokens.ErrTokenInvalid, "expected error when signature was created with a different secret")
 	})
 
 	t.Run("Invalid Secret", func(t *testing.T) {
 		// Sign a valid token
 		token, err := tokens.NewOrgInvitationToken(rusty, ulids.New())
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		signature, _, err := token.Sign()
-		require.NoError(t, err, "failed to sign token")
+		assert.NilError(t, err, "failed to sign token")
 
 		// Should error if the secret has the wrong length
-		require.ErrorIs(t, token.Verify(signature, nil), tokens.ErrInvalidSecret, "expected error when secret is nil")
-		require.ErrorIs(t, token.Verify(signature, []byte("wronglength")), tokens.ErrInvalidSecret, "expected error when secret is the wrong length")
+		assert.ErrorIs(t, token.Verify(signature, nil), tokens.ErrInvalidSecret, "expected error when secret is nil")
+		assert.ErrorIs(t, token.Verify(signature, []byte("wronglength")), tokens.ErrInvalidSecret, "expected error when secret is the wrong length")
 
 		// Verification should fail if the wrong secret is used
 		otherToken, err := tokens.NewOrgInvitationToken(rusty, token.OrgID)
-		require.NoError(t, err, "could not create reset token")
+		assert.NilError(t, err, "could not create reset token")
 		_, otherSecret, err := otherToken.Sign()
-		require.NoError(t, err, "failed to sign token")
-		require.ErrorIs(t, token.Verify(signature, otherSecret), tokens.ErrTokenInvalid, "expected error when wrong secret is used")
+		assert.NilError(t, err, "failed to sign token")
+		assert.ErrorIs(t, token.Verify(signature, otherSecret), tokens.ErrTokenInvalid, "expected error when wrong secret is used")
 	})
 }
 
 func TestDownloadToken(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Sign And Verify", func(t *testing.T) {
 		userID := ulids.New()
 		orgID := ulids.New()
@@ -264,17 +274,17 @@ func TestDownloadToken(t *testing.T) {
 			tokens.WithDownloadTokenUserID(userID),
 			tokens.WithDownloadTokenOrgID(orgID),
 		)
-		require.NoError(t, err, "could not create download token")
+		assert.NilError(t, err, "could not create download token")
 
-		require.Equal(t, "bucket/key.pdf", token.ObjectURI)
-		require.Equal(t, userID, token.UserID)
-		require.Equal(t, orgID, token.OrgID)
-		require.True(t, token.ExpiresAt.After(time.Now()))
+		assert.Equal(t, token.ObjectURI, "bucket/key.pdf")
+		assert.Equal(t, token.UserID, userID)
+		assert.Equal(t, token.OrgID, orgID)
+		assert.Check(t, token.ExpiresAt.After(time.Now()))
 
 		signature, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign download token")
-		require.NotEmpty(t, signature)
-		require.Len(t, secret, 128)
+		assert.NilError(t, err, "failed to sign download token")
+		assert.Check(t, signature != "")
+		assert.Check(t, is.Len(secret, 128))
 
 		rehydrated := &tokens.DownloadToken{
 			ObjectURI:   token.ObjectURI,
@@ -283,10 +293,10 @@ func TestDownloadToken(t *testing.T) {
 			SigningInfo: token.SigningInfo,
 		}
 
-		require.NoError(t, rehydrated.Verify(signature, secret), "expected successful verification")
+		assert.NilError(t, rehydrated.Verify(signature, secret), "expected successful verification")
 
 		rehydrated.ObjectURI = "bucket/different.pdf"
-		require.ErrorIs(t, rehydrated.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when object key differs")
+		assert.ErrorIs(t, rehydrated.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when object key differs")
 	})
 
 	t.Run("Custom Expiration", func(t *testing.T) {
@@ -295,17 +305,19 @@ func TestDownloadToken(t *testing.T) {
 			"bucket/key",
 			tokens.WithDownloadTokenExpiresIn(expiresIn),
 		)
-		require.NoError(t, err, "could not create download token")
-		require.WithinDuration(t, time.Now().Add(expiresIn), token.ExpiresAt, time.Second)
+		assert.NilError(t, err, "could not create download token")
+		assert.DeepEqual(t, token.ExpiresAt, time.Now().Add(expiresIn), opt.TimeWithThreshold(time.Second))
 	})
 
 	t.Run("Missing Object Key", func(t *testing.T) {
 		_, err := tokens.NewDownloadToken("")
-		require.ErrorIs(t, err, tokens.ErrDownloadTokenMissingObjectURI)
+		assert.ErrorIs(t, err, tokens.ErrDownloadTokenMissingObjectURI)
 	})
 }
 
 func TestShareToken(t *testing.T) {
+	t.Parallel()
+
 	shareID := ulids.New().String()
 	orgID := ulids.New()
 
@@ -313,16 +325,16 @@ func TestShareToken(t *testing.T) {
 		expiresIn := 30 * time.Minute
 
 		token, err := tokens.NewShareToken(shareID, orgID, expiresIn)
-		require.NoError(t, err, "could not create share token")
+		assert.NilError(t, err, "could not create share token")
 
-		require.Equal(t, shareID, token.ShareID)
-		require.Equal(t, orgID, token.OrgID)
-		require.WithinDuration(t, time.Now().Add(expiresIn), token.ExpiresAt, time.Second)
+		assert.Equal(t, token.ShareID, shareID)
+		assert.Equal(t, token.OrgID, orgID)
+		assert.DeepEqual(t, token.ExpiresAt, time.Now().Add(expiresIn), opt.TimeWithThreshold(time.Second))
 
 		signature, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign share token")
-		require.NotEmpty(t, signature)
-		require.Len(t, secret, 128)
+		assert.NilError(t, err, "failed to sign share token")
+		assert.Check(t, signature != "")
+		assert.Check(t, is.Len(secret, 128))
 
 		rehydrated := &tokens.ShareToken{
 			ShareID:   token.ShareID,
@@ -330,55 +342,55 @@ func TestShareToken(t *testing.T) {
 			ExpiresAt: token.ExpiresAt,
 		}
 
-		require.NoError(t, rehydrated.Verify(signature, secret), "expected successful verification")
+		assert.NilError(t, rehydrated.Verify(signature, secret), "expected successful verification")
 
 		rehydrated.ShareID = ulids.New().String()
-		require.ErrorIs(t, rehydrated.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when share id differs")
+		assert.ErrorIs(t, rehydrated.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when share id differs")
 
 		rehydrated.ShareID = token.ShareID
 		rehydrated.OrgID = ulids.New()
-		require.ErrorIs(t, rehydrated.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when org id differs")
+		assert.ErrorIs(t, rehydrated.Verify(signature, secret), tokens.ErrTokenInvalid, "expected error when org id differs")
 	})
 
 	t.Run("Wrong Secret", func(t *testing.T) {
 		token, err := tokens.NewShareToken(shareID, orgID, time.Minute)
-		require.NoError(t, err, "could not create share token")
+		assert.NilError(t, err, "could not create share token")
 
 		signature, _, err := token.Sign()
-		require.NoError(t, err, "failed to sign share token")
+		assert.NilError(t, err, "failed to sign share token")
 
 		otherToken, err := tokens.NewShareToken(shareID, orgID, time.Minute)
-		require.NoError(t, err, "could not create share token")
+		assert.NilError(t, err, "could not create share token")
 
 		_, otherSecret, err := otherToken.Sign()
-		require.NoError(t, err, "failed to sign share token")
+		assert.NilError(t, err, "failed to sign share token")
 
-		require.ErrorIs(t, token.Verify(signature, otherSecret), tokens.ErrTokenInvalid, "expected error when wrong secret is used")
+		assert.ErrorIs(t, token.Verify(signature, otherSecret), tokens.ErrTokenInvalid, "expected error when wrong secret is used")
 	})
 
 	t.Run("Expired", func(t *testing.T) {
 		token, err := tokens.NewShareToken(shareID, orgID, time.Minute)
-		require.NoError(t, err, "could not create share token")
+		assert.NilError(t, err, "could not create share token")
 
 		signature, secret, err := token.Sign()
-		require.NoError(t, err, "failed to sign share token")
+		assert.NilError(t, err, "failed to sign share token")
 
 		token.ExpiresAt = time.Now().Add(-time.Minute)
-		require.ErrorIs(t, token.Verify(signature, secret), tokens.ErrTokenExpired)
+		assert.ErrorIs(t, token.Verify(signature, secret), tokens.ErrTokenExpired)
 	})
 
 	t.Run("Missing Share ID", func(t *testing.T) {
 		_, err := tokens.NewShareToken("", orgID, time.Minute)
-		require.ErrorIs(t, err, tokens.ErrShareTokenMissingShareID)
+		assert.ErrorIs(t, err, tokens.ErrShareTokenMissingShareID)
 	})
 
 	t.Run("Missing Org ID", func(t *testing.T) {
 		_, err := tokens.NewShareToken(shareID, ulids.Null, time.Minute)
-		require.ErrorIs(t, err, tokens.ErrShareTokenMissingOrgID)
+		assert.ErrorIs(t, err, tokens.ErrShareTokenMissingOrgID)
 	})
 
 	t.Run("Missing Expiration", func(t *testing.T) {
 		_, err := tokens.NewShareToken(shareID, orgID, 0)
-		require.ErrorIs(t, err, tokens.ErrExpirationIsRequired)
+		assert.ErrorIs(t, err, tokens.ErrExpirationIsRequired)
 	})
 }

@@ -5,7 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 const (
@@ -16,7 +17,7 @@ const (
 // NewAccessTokenServer creates a httptest.Server OAuth2 provider Access Token endpoint
 func NewAccessTokenServer(t *testing.T, json string) *httptest.Server {
 	return NewTestServerFunc(func(w http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, "POST", req.Method)
+		assert.Check(t, is.Equal(req.Method, "POST"))
 		w.Header().Set(contentType, jsonContentType)
 		_, _ = w.Write([]byte(json))
 	})

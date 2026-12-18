@@ -8,7 +8,8 @@ import (
 
 	openfga "github.com/openfga/go-sdk"
 	ofgaclient "github.com/openfga/go-sdk/client"
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	mock_fga "github.com/theopenlane/iam/fgax/internal/mockery"
 )
@@ -56,7 +57,7 @@ func TestListContains(t *testing.T) {
 			entityType := "organization"
 			found := ListContains(entityType, tc.fgaObjects, tc.objectID)
 
-			assert.Equal(t, tc.expectedRes, found)
+			assert.Check(t, is.Equal(found, tc.expectedRes))
 		})
 	}
 }
@@ -132,15 +133,14 @@ func TestListObjectsRequest(t *testing.T) {
 			)
 
 			if tc.errRes != nil {
-				assert.Error(t, err)
-				assert.Equal(t, err, tc.errRes)
-				assert.Equal(t, tc.expectedRes, resp)
+				assert.ErrorIs(t, err, tc.errRes)
+				assert.Check(t, is.DeepEqual(resp, tc.expectedRes))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.expectedRes.GetObjects(), resp.GetObjects())
+			assert.NilError(t, err)
+			assert.Check(t, is.DeepEqual(resp.GetObjects(), tc.expectedRes.GetObjects()))
 		})
 	}
 }
@@ -212,15 +212,14 @@ func TestListUsersRequest(t *testing.T) {
 			)
 
 			if tc.errRes != nil {
-				assert.Error(t, err)
-				assert.Equal(t, err, tc.errRes)
-				assert.Equal(t, tc.expectedRes, resp)
+				assert.ErrorIs(t, err, tc.errRes)
+				assert.Check(t, is.DeepEqual(resp, tc.expectedRes))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.expectedRes.GetUsers(), resp.GetUsers())
+			assert.NilError(t, err)
+			assert.Check(t, is.DeepEqual(resp.GetUsers(), tc.expectedRes.GetUsers()))
 		})
 	}
 }
@@ -263,14 +262,14 @@ func TestGetEntityIDs(t *testing.T) {
 
 		ids, err := GetEntityIDs(response)
 		if tc.expectedErr != "" {
-			assert.Error(t, err)
-			assert.Nil(t, ids)
+			assert.Error(t, err, tc.expectedErr)
+			assert.Check(t, is.Nil(ids))
 
 			return
 		}
 
-		assert.NoError(t, err)
-		assert.Equal(t, tc.expectedIDs, ids)
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(ids, tc.expectedIDs))
 	}
 }
 
@@ -326,7 +325,7 @@ func TestSetListRequestDefaults(t *testing.T) {
 		tc.req.setListRequestDefaults()
 
 		// Check if the default values are set correctly
-		assert.Equal(t, tc.expectedReq, tc.req)
+		assert.Check(t, is.DeepEqual(tc.req, tc.expectedReq))
 	}
 }
 func TestValidateListObjectsInput(t *testing.T) {
@@ -373,7 +372,12 @@ func TestValidateListObjectsInput(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.req.validateListObjectsInput()
-			assert.Equal(t, tc.expected, err)
+			if tc.expected == nil {
+				assert.NilError(t, err)
+				return
+			}
+
+			assert.Error(t, err, tc.expected.Error())
 		})
 	}
 }
@@ -421,7 +425,12 @@ func TestValidateListUsersInput(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.req.validateListUsersInput()
-			assert.Equal(t, tc.expected, err)
+			if tc.expected == nil {
+				assert.NilError(t, err)
+				return
+			}
+
+			assert.Error(t, err, tc.expected.Error())
 		})
 	}
 }

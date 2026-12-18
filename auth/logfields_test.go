@@ -5,9 +5,13 @@ import (
 	"testing"
 
 	"github.com/theopenlane/logx"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestWithCallerIdentity(t *testing.T) {
+	t.Parallel()
+
 	ctx := WithCaller(context.Background(), &Caller{
 		SubjectID:      "user-1",
 		SubjectEmail:   "user@example.com",
@@ -17,27 +21,16 @@ func TestWithCallerIdentity(t *testing.T) {
 
 	fields := logx.FieldsFromContext(WithCallerIdentity(ctx))
 
-	if fields[logx.FieldSubjectID] != "user-1" {
-		t.Fatalf("expected subject_id field, got %v", fields[logx.FieldSubjectID])
-	}
-
-	if fields[logx.FieldSubjectEmail] != "user@example.com" {
-		t.Fatalf("expected subject_email field, got %v", fields[logx.FieldSubjectEmail])
-	}
-
-	if fields[logx.FieldOrganizationID] != "org-1" {
-		t.Fatalf("expected organization_id field, got %v", fields[logx.FieldOrganizationID])
-	}
-
-	if fields[logx.FieldCapabilities] != CapInternalOperation {
-		t.Fatalf("expected capabilities field, got %v", fields[logx.FieldCapabilities])
-	}
+	assert.Check(t, is.Equal(fields[logx.FieldSubjectID], any("user-1")))
+	assert.Check(t, is.Equal(fields[logx.FieldSubjectEmail], any("user@example.com")))
+	assert.Check(t, is.Equal(fields[logx.FieldOrganizationID], any("org-1")))
+	assert.Check(t, is.Equal(fields[logx.FieldCapabilities], any(CapInternalOperation)))
 }
 
 func TestWithCallerIdentityWithoutCaller(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
-	if got := WithCallerIdentity(ctx); got != ctx {
-		t.Fatal("expected untouched context without a caller")
-	}
+	assert.Check(t, WithCallerIdentity(ctx) == ctx)
 }

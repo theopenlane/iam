@@ -4,13 +4,16 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/tokens"
 )
@@ -18,7 +21,7 @@ import (
 func TestRedisTokenBlacklist(t *testing.T) {
 	// Setup miniredis for testing
 	mr, err := miniredis.Run()
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -32,12 +35,12 @@ func TestRedisTokenBlacklist(t *testing.T) {
 	t.Run("NewRedisTokenBlacklist", func(t *testing.T) {
 		t.Run("with custom prefix", func(t *testing.T) {
 			bl := tokens.NewRedisTokenBlacklist(client, "custom:prefix")
-			assert.NotNil(t, bl)
+			assert.Check(t, bl != nil)
 		})
 
 		t.Run("with empty prefix uses default", func(t *testing.T) {
 			bl := tokens.NewRedisTokenBlacklist(client, "")
-			assert.NotNil(t, bl)
+			assert.Check(t, bl != nil)
 		})
 	})
 
@@ -49,44 +52,44 @@ func TestRedisTokenBlacklist(t *testing.T) {
 			ttl := 1 * time.Hour
 
 			err := bl.Revoke(ctx, tokenID, ttl)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			// Verify token is in Redis
 			key := "test:blacklist:" + tokenID
 			exists := client.Exists(ctx, key).Val()
-			assert.Equal(t, int64(1), exists)
+			assert.Check(t, is.Equal(exists, int64(1)))
 
 			// Verify TTL is set
 			duration := client.TTL(ctx, key).Val()
-			assert.Greater(t, duration, 59*time.Minute)
-			assert.LessOrEqual(t, duration, 60*time.Minute)
+			assert.Check(t, duration > 59*time.Minute)
+			assert.Check(t, duration <= 60*time.Minute)
 		})
 
 		t.Run("empty token ID returns error", func(t *testing.T) {
 			err := bl.Revoke(ctx, "", 1*time.Hour)
-			assert.Equal(t, tokens.ErrInvalidTokenID, err)
+			assert.Check(t, is.ErrorIs(err, tokens.ErrInvalidTokenID))
 		})
 
 		t.Run("zero TTL does nothing", func(t *testing.T) {
 			tokenID := "expired-token"
 			err := bl.Revoke(ctx, tokenID, 0)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			// Verify token is NOT in Redis
 			key := "test:blacklist:" + tokenID
 			exists := client.Exists(ctx, key).Val()
-			assert.Equal(t, int64(0), exists)
+			assert.Check(t, is.Equal(exists, int64(0)))
 		})
 
 		t.Run("negative TTL does nothing", func(t *testing.T) {
 			tokenID := "expired-token-2"
 			err := bl.Revoke(ctx, tokenID, -1*time.Hour)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			// Verify token is NOT in Redis
 			key := "test:blacklist:" + tokenID
 			exists := client.Exists(ctx, key).Val()
-			assert.Equal(t, int64(0), exists)
+			assert.Check(t, is.Equal(exists, int64(0)))
 		})
 	})
 
@@ -97,45 +100,45 @@ func TestRedisTokenBlacklist(t *testing.T) {
 			tokenID := "revoked-token"
 			// First revoke it
 			err := bl.Revoke(ctx, tokenID, 1*time.Hour)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			// Check if revoked
 			revoked, err := bl.IsRevoked(ctx, tokenID)
-			assert.NoError(t, err)
-			assert.True(t, revoked)
+			assert.NilError(t, err)
+			assert.Check(t, revoked)
 		})
 
 		t.Run("non-revoked token returns false", func(t *testing.T) {
 			tokenID := "valid-token"
 			revoked, err := bl.IsRevoked(ctx, tokenID)
-			assert.NoError(t, err)
-			assert.False(t, revoked)
+			assert.NilError(t, err)
+			assert.Check(t, !revoked)
 		})
 
 		t.Run("empty token ID returns error", func(t *testing.T) {
 			revoked, err := bl.IsRevoked(ctx, "")
-			assert.Equal(t, tokens.ErrInvalidTokenID, err)
-			assert.False(t, revoked)
+			assert.Check(t, is.ErrorIs(err, tokens.ErrInvalidTokenID))
+			assert.Check(t, !revoked)
 		})
 
 		t.Run("expired token returns false", func(t *testing.T) {
 			tokenID := "expiring-token" //nolint:gosec
 			// Use miniredis FastForward to simulate time passage
 			err := bl.Revoke(ctx, tokenID, 1*time.Second)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 
 			// Verify it's initially revoked
 			revoked, err := bl.IsRevoked(ctx, tokenID)
-			assert.NoError(t, err)
-			assert.True(t, revoked)
+			assert.NilError(t, err)
+			assert.Check(t, revoked)
 
 			// Fast forward time in miniredis to expire the key
 			mr.FastForward(2 * time.Second)
 
 			// Check if revoked (should be expired now)
 			revoked, err = bl.IsRevoked(ctx, tokenID)
-			assert.NoError(t, err)
-			assert.False(t, revoked)
+			assert.NilError(t, err)
+			assert.Check(t, !revoked)
 		})
 	})
 
@@ -147,15 +150,15 @@ func TestRedisTokenBlacklist(t *testing.T) {
 
 		t.Run("Revoke returns Redis error", func(t *testing.T) {
 			err := bl.Revoke(ctx, "test-token", 1*time.Hour)
-			assert.Error(t, err)
-			assert.NotEqual(t, tokens.ErrInvalidTokenID, err)
+			assert.Assert(t, err != nil)
+			assert.Check(t, !errors.Is(err, tokens.ErrInvalidTokenID))
 		})
 
 		t.Run("IsRevoked returns Redis error", func(t *testing.T) {
 			revoked, err := bl.IsRevoked(ctx, "test-token")
-			assert.Error(t, err)
-			assert.False(t, revoked)
-			assert.NotEqual(t, tokens.ErrInvalidTokenID, err)
+			assert.Assert(t, err != nil)
+			assert.Check(t, !revoked)
+			assert.Check(t, !errors.Is(err, tokens.ErrInvalidTokenID))
 		})
 	})
 }
@@ -166,27 +169,27 @@ func TestNoOpTokenBlacklist(t *testing.T) {
 
 	t.Run("Revoke always succeeds", func(t *testing.T) {
 		err := bl.Revoke(ctx, "any-token", 1*time.Hour)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		err = bl.Revoke(ctx, "", 0)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("IsRevoked always returns false", func(t *testing.T) {
 		revoked, err := bl.IsRevoked(ctx, "any-token")
-		assert.NoError(t, err)
-		assert.False(t, revoked)
+		assert.NilError(t, err)
+		assert.Check(t, !revoked)
 
 		revoked, err = bl.IsRevoked(ctx, "")
-		assert.NoError(t, err)
-		assert.False(t, revoked)
+		assert.NilError(t, err)
+		assert.Check(t, !revoked)
 	})
 }
 
 func TestTokenBlacklistIntegration(t *testing.T) {
 	// This test verifies the blacklist works correctly with concurrent operations
 	mr, err := miniredis.Run()
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -213,14 +216,14 @@ func TestTokenBlacklistIntegration(t *testing.T) {
 		// Collect errors
 		for range tokenIDs {
 			err := <-errCh
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		}
 
 		// Verify all tokens are revoked
 		for _, tokenID := range tokenIDs {
 			revoked, err := bl.IsRevoked(ctx, tokenID)
-			assert.NoError(t, err)
-			assert.True(t, revoked)
+			assert.NilError(t, err)
+			assert.Check(t, revoked)
 		}
 	})
 
@@ -228,7 +231,7 @@ func TestTokenBlacklistIntegration(t *testing.T) {
 		// Revoke a token
 		tokenID := "concurrent-check-token"
 		err := bl.Revoke(ctx, tokenID, 1*time.Hour)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Check concurrently
 		results := make(chan bool, 10)
@@ -236,7 +239,7 @@ func TestTokenBlacklistIntegration(t *testing.T) {
 		for range 10 {
 			go func() {
 				revoked, err := bl.IsRevoked(ctx, tokenID)
-				assert.NoError(t, err)
+				assert.Check(t, err)
 
 				results <- revoked
 			}()
@@ -244,7 +247,7 @@ func TestTokenBlacklistIntegration(t *testing.T) {
 
 		// All checks should return true
 		for range 10 {
-			assert.True(t, <-results)
+			assert.Check(t, <-results)
 		}
 	})
 }
@@ -252,7 +255,7 @@ func TestTokenBlacklistIntegration(t *testing.T) {
 // BenchmarkRedisTokenBlacklist provides performance benchmarks
 func BenchmarkRedisTokenBlacklist(b *testing.B) {
 	mr, err := miniredis.Run()
-	assert.NoError(b, err)
+	assert.NilError(b, err)
 
 	defer mr.Close()
 
@@ -298,7 +301,7 @@ func BenchmarkRedisTokenBlacklist(b *testing.B) {
 func TestGeneralTokenBlacklist(t *testing.T) {
 	// Setup Redis
 	mr, err := miniredis.Run()
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -309,7 +312,7 @@ func TestGeneralTokenBlacklist(t *testing.T) {
 
 	// Setup TokenManager
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := tokens.Config{
 		Audience:        "test-audience",
@@ -320,7 +323,7 @@ func TestGeneralTokenBlacklist(t *testing.T) {
 	}
 
 	tm, err := tokens.NewWithKey(key, conf)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	// Configure blacklist
 	blacklist := tokens.NewRedisTokenBlacklist(client, "test:general")
@@ -337,26 +340,25 @@ func TestGeneralTokenBlacklist(t *testing.T) {
 
 		// Create access token
 		accessTokenJWT, err := tm.CreateAccessToken(claims)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		tokenString, err := tm.Sign(accessTokenJWT)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Verify token works initially
 		verifiedClaims, err := tm.VerifyWithContext(ctx, tokenString)
-		assert.NoError(t, err)
-		assert.Equal(t, "user-123", verifiedClaims.UserID)
-		assert.NotEmpty(t, verifiedClaims.ID)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(verifiedClaims.UserID, "user-123"))
+		assert.Check(t, verifiedClaims.ID != "")
 
 		// Revoke the token using its JWT ID
 		tokenID := verifiedClaims.ID
 		err = tm.RevokeToken(ctx, tokenID, 30*time.Minute)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Try to verify again (should fail now)
 		_, err = tm.VerifyWithContext(ctx, tokenString)
-		assert.Error(t, err)
-		assert.Equal(t, tokens.ErrTokenInvalid, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 	})
 
 	t.Run("user suspension affects all tokens", func(t *testing.T) {
@@ -367,33 +369,31 @@ func TestGeneralTokenBlacklist(t *testing.T) {
 		claims2 := &tokens.Claims{UserID: userID, OrgID: "org-789"}
 
 		token1JWT, err := tm.CreateAccessToken(claims1)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 		token1String, err := tm.Sign(token1JWT)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		token2JWT, err := tm.CreateAccessToken(claims2)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 		token2String, err := tm.Sign(token2JWT)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Verify both tokens work initially
 		_, err = tm.VerifyWithContext(ctx, token1String)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 		_, err = tm.VerifyWithContext(ctx, token2String)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Suspend the user
 		err = tm.SuspendUser(ctx, userID, 1*time.Hour)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Both tokens should now be invalid
 		_, err = tm.VerifyWithContext(ctx, token1String)
-		assert.Error(t, err)
-		assert.Equal(t, tokens.ErrTokenInvalid, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 
 		_, err = tm.VerifyWithContext(ctx, token2String)
-		assert.Error(t, err)
-		assert.Equal(t, tokens.ErrTokenInvalid, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 	})
 
 	t.Run("refresh token revocation", func(t *testing.T) {
@@ -406,33 +406,33 @@ func TestGeneralTokenBlacklist(t *testing.T) {
 		claims.Subject = "user-456"
 
 		accessTokenJWT, err := tm.CreateAccessToken(claims)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Create refresh token from access token
 		refreshTokenJWT, err := tm.CreateRefreshToken(accessTokenJWT)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		refreshTokenString, err := tm.Sign(refreshTokenJWT)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Parse refresh token
 		verifiedClaims, err := tm.Parse(refreshTokenString)
-		assert.NoError(t, err)
-		assert.Equal(t, "user-456", verifiedClaims.Subject)
-		assert.NotEmpty(t, verifiedClaims.ID)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(verifiedClaims.Subject, "user-456"))
+		assert.Check(t, verifiedClaims.ID != "")
 
 		// Revoke the refresh token
 		err = tm.RevokeToken(ctx, verifiedClaims.ID, 1*time.Hour)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Try to parse and check blacklist manually since refresh token may not be valid yet
 		parsedClaims, err := tm.Parse(refreshTokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Check if the token ID is blacklisted directly
 		revoked, err := blacklist.IsRevoked(ctx, parsedClaims.ID)
-		assert.NoError(t, err)
-		assert.True(t, revoked, "refresh token should be revoked")
+		assert.NilError(t, err)
+		assert.Check(t, revoked, "refresh token should be revoked")
 	})
 
 	t.Run("expired blacklist entries allow token validation", func(t *testing.T) {
@@ -442,28 +442,28 @@ func TestGeneralTokenBlacklist(t *testing.T) {
 		}
 
 		accessTokenJWT, err := tm.CreateAccessToken(claims)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		tokenString, err := tm.Sign(accessTokenJWT)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		verifiedClaims, err := tm.VerifyWithContext(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Revoke with short TTL
 		err = tm.RevokeToken(ctx, verifiedClaims.ID, 1*time.Second)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Verify it's initially revoked
 		_, err = tm.VerifyWithContext(ctx, tokenString)
-		assert.Error(t, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 
 		// Fast forward time in miniredis to expire the blacklist entry
 		mr.FastForward(2 * time.Second)
 
 		// Should work again since blacklist entry expired
 		_, err = tm.VerifyWithContext(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("user suspension expiry", func(t *testing.T) {
@@ -471,64 +471,64 @@ func TestGeneralTokenBlacklist(t *testing.T) {
 		claims := &tokens.Claims{UserID: userID, OrgID: "org-456"}
 
 		tokenJWT, err := tm.CreateAccessToken(claims)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 		tokenString, err := tm.Sign(tokenJWT)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Suspend user with short TTL
 		err = tm.SuspendUser(ctx, userID, 1*time.Second)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Verify token is initially invalid due to suspension
 		_, err = tm.VerifyWithContext(ctx, tokenString)
-		assert.Error(t, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 
 		// Fast forward time to expire suspension
 		mr.FastForward(2 * time.Second)
 
 		// Token should work again since suspension expired
 		_, err = tm.VerifyWithContext(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("no blacklist configured", func(t *testing.T) {
 		// Create TokenManager without blacklist
 		tmNoBlacklist, err := tokens.NewWithKey(key, conf)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		claims := &tokens.Claims{UserID: "user-no-blacklist", OrgID: "org-456"}
 
 		tokenJWT, err := tmNoBlacklist.CreateAccessToken(claims)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 		tokenString, err := tmNoBlacklist.Sign(tokenJWT)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		verifiedClaims, err := tmNoBlacklist.VerifyWithContext(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Try to revoke; without a functional blacklist this surfaces an error rather than
 		// silently succeeding, but the token remains valid since the revocation had no effect
 		err = tmNoBlacklist.RevokeToken(ctx, verifiedClaims.ID, 30*time.Minute)
-		assert.ErrorIs(t, err, tokens.ErrRevocationNotConfigured)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrRevocationNotConfigured))
 
 		// Token should still work since no blacklist
 		_, err = tmNoBlacklist.VerifyWithContext(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Try to suspend user; same as revoke, this surfaces an error without a functional blacklist
 		err = tmNoBlacklist.SuspendUser(ctx, "user-no-blacklist", 30*time.Minute)
-		assert.ErrorIs(t, err, tokens.ErrRevocationNotConfigured)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrRevocationNotConfigured))
 
 		// Token should still work since no blacklist
 		_, err = tmNoBlacklist.VerifyWithContext(ctx, tokenString)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 }
 
 func TestTokenBlacklistUserSuspension(t *testing.T) {
 	// Setup Redis
 	mr, err := miniredis.Run()
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -545,44 +545,44 @@ func TestTokenBlacklistUserSuspension(t *testing.T) {
 
 		// Initially not suspended
 		suspended, err := bl.IsUserRevoked(ctx, userID)
-		assert.NoError(t, err)
-		assert.False(t, suspended)
+		assert.NilError(t, err)
+		assert.Check(t, !suspended)
 
 		// Suspend user
 		err = bl.RevokeAllForUser(ctx, userID, 1*time.Hour)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Check suspension status
 		suspended, err = bl.IsUserRevoked(ctx, userID)
-		assert.NoError(t, err)
-		assert.True(t, suspended)
+		assert.NilError(t, err)
+		assert.Check(t, suspended)
 	})
 
 	t.Run("empty user ID validation", func(t *testing.T) {
 		err := bl.RevokeAllForUser(ctx, "", 1*time.Hour)
-		assert.Equal(t, tokens.ErrInvalidTokenID, err)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrInvalidTokenID))
 
 		suspended, err := bl.IsUserRevoked(ctx, "")
-		assert.Equal(t, tokens.ErrInvalidTokenID, err)
-		assert.False(t, suspended)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrInvalidTokenID))
+		assert.Check(t, !suspended)
 	})
 
 	t.Run("zero TTL handling", func(t *testing.T) {
 		userID := "test-user-zero-ttl"
 
 		err := bl.RevokeAllForUser(ctx, userID, 0)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// Should not be suspended since TTL was zero
 		suspended, err := bl.IsUserRevoked(ctx, userID)
-		assert.NoError(t, err)
-		assert.False(t, suspended)
+		assert.NilError(t, err)
+		assert.Check(t, !suspended)
 	})
 }
 
 func TestRevokeIssuedBefore(t *testing.T) {
 	mr, err := miniredis.Run()
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -590,7 +590,7 @@ func TestRevokeIssuedBefore(t *testing.T) {
 	defer client.Close()
 
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := tokens.Config{
 		Audience:        "test-audience",
@@ -607,129 +607,129 @@ func TestRevokeIssuedBefore(t *testing.T) {
 
 	newToken := func(tm *tokens.TokenManager) string {
 		jwtTok, err := tm.CreateAccessToken(&tokens.Claims{UserID: userID, OrgID: "org"})
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		s, err := tm.Sign(jwtTok)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		return s
 	}
 
 	t.Run("stores and reads the cutoff", func(t *testing.T) {
 		_, ok, err := bl.RevokedBefore(ctx, userID)
-		assert.NoError(t, err)
-		assert.False(t, ok)
+		assert.NilError(t, err)
+		assert.Check(t, !ok)
 
 		cutoff := time.Unix(1_700_000_000, 0)
-		assert.NoError(t, bl.RevokeIssuedBefore(ctx, userID, cutoff, time.Hour))
+		assert.NilError(t, bl.RevokeIssuedBefore(ctx, userID, cutoff, time.Hour))
 
 		got, ok, err := bl.RevokedBefore(ctx, userID)
-		assert.NoError(t, err)
-		assert.True(t, ok)
-		assert.True(t, cutoff.Equal(got))
+		assert.NilError(t, err)
+		assert.Check(t, ok)
+		assert.Check(t, cutoff.Equal(got))
 
 		mr.FastForward(2 * time.Hour)
 
 		_, ok, err = bl.RevokedBefore(ctx, userID)
-		assert.NoError(t, err)
-		assert.False(t, ok)
+		assert.NilError(t, err)
+		assert.Check(t, !ok)
 	})
 
 	t.Run("invalid inputs", func(t *testing.T) {
-		assert.ErrorIs(t, bl.RevokeIssuedBefore(ctx, "", time.Now(), time.Hour), tokens.ErrInvalidTokenID)
+		assert.Check(t, is.ErrorIs(bl.RevokeIssuedBefore(ctx, "", time.Now(), time.Hour), tokens.ErrInvalidTokenID))
 
 		_, _, err := bl.RevokedBefore(ctx, "")
-		assert.ErrorIs(t, err, tokens.ErrInvalidTokenID)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrInvalidTokenID))
 
-		assert.NoError(t, bl.RevokeIssuedBefore(ctx, "ttl-zero", time.Now(), 0))
+		assert.NilError(t, bl.RevokeIssuedBefore(ctx, "ttl-zero", time.Now(), 0))
 
 		_, ok, err := bl.RevokedBefore(ctx, "ttl-zero")
-		assert.NoError(t, err)
-		assert.False(t, ok)
+		assert.NilError(t, err)
+		assert.Check(t, !ok)
 	})
 
 	t.Run("no-op blacklist reports not revoked", func(t *testing.T) {
 		noop := tokens.NewNoOpTokenBlacklist()
-		assert.NoError(t, noop.RevokeIssuedBefore(ctx, userID, time.Now(), time.Hour))
+		assert.NilError(t, noop.RevokeIssuedBefore(ctx, userID, time.Now(), time.Hour))
 
 		cutoff, ok, err := noop.RevokedBefore(ctx, userID)
-		assert.NoError(t, err)
-		assert.False(t, ok)
-		assert.True(t, cutoff.IsZero())
+		assert.NilError(t, err)
+		assert.Check(t, !ok)
+		assert.Check(t, cutoff.IsZero())
 	})
 
 	t.Run("token manager without blacklist", func(t *testing.T) {
 		tm, err := tokens.NewWithKey(key, conf)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		err = tm.RevokeUserTokensIssuedBefore(ctx, userID, time.Now())
-		assert.ErrorIs(t, err, tokens.ErrRevocationNotConfigured)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrRevocationNotConfigured))
 	})
 
 	t.Run("an unreadable cutoff value is returned as an error", func(t *testing.T) {
-		assert.NoError(t, mr.Set("test:cutoff:cutoff:corrupt", "not-a-timestamp"))
+		assert.NilError(t, mr.Set("test:cutoff:cutoff:corrupt", "not-a-timestamp"))
 
 		_, ok, err := bl.RevokedBefore(ctx, "corrupt")
-		assert.Error(t, err)
-		assert.False(t, ok)
+		assert.Check(t, is.ErrorIs(err, strconv.ErrSyntax))
+		assert.Check(t, !ok)
 	})
 
 	t.Run("validator fails open when the cutoff cannot be read", func(t *testing.T) {
 		tm, err := tokens.NewWithKey(key, conf)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		tm.WithBlacklist(tokens.NewRedisTokenBlacklist(client, "test:failopen"))
 
-		assert.NoError(t, mr.Set("test:failopen:cutoff:"+userID, "not-a-timestamp"))
+		assert.NilError(t, mr.Set("test:failopen:cutoff:"+userID, "not-a-timestamp"))
 
 		_, err = tm.VerifyWithContext(ctx, newToken(tm))
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("validator matches the cutoff by subject when the token carries no user id", func(t *testing.T) {
 		tm, err := tokens.NewWithKey(key, conf)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		tm.WithBlacklist(tokens.NewRedisTokenBlacklist(client, "test:subject"))
 
 		jwtTok, err := tm.CreateAccessToken(&tokens.Claims{Subject: "subject-only"})
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		token, err := tm.Sign(jwtTok)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		claims, err := tm.VerifyWithContext(ctx, token)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
-		assert.NoError(t, tm.RevokeUserTokensIssuedBefore(ctx, "subject-only", claims.IssuedAt.Add(time.Second)))
+		assert.NilError(t, tm.RevokeUserTokensIssuedBefore(ctx, "subject-only", claims.IssuedAt.Add(time.Second)))
 
 		_, err = tm.VerifyWithContext(ctx, token)
-		assert.ErrorIs(t, err, tokens.ErrTokenInvalid)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 	})
 
 	t.Run("validator rejects tokens issued before the cutoff end to end", func(t *testing.T) {
 		tm, err := tokens.NewWithKey(key, conf)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		tm.WithBlacklist(tokens.NewRedisTokenBlacklist(client, "test:e2e"))
 
 		token := newToken(tm)
 
 		claims, err := tm.VerifyWithContext(ctx, token)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		issuedAt := claims.IssuedAt.Time
 
 		// a token issued in the cutoff second itself stays valid, as does one issued after the cutoff
-		assert.NoError(t, tm.RevokeUserTokensIssuedBefore(ctx, userID, issuedAt))
+		assert.NilError(t, tm.RevokeUserTokensIssuedBefore(ctx, userID, issuedAt))
 
 		_, err = tm.VerifyWithContext(ctx, token)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		// a cutoff one second later invalidates it
-		assert.NoError(t, tm.RevokeUserTokensIssuedBefore(ctx, userID, issuedAt.Add(time.Second)))
+		assert.NilError(t, tm.RevokeUserTokensIssuedBefore(ctx, userID, issuedAt.Add(time.Second)))
 
 		_, err = tm.VerifyWithContext(ctx, token)
-		assert.ErrorIs(t, err, tokens.ErrTokenInvalid)
+		assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 	})
 }
