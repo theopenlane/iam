@@ -4,6 +4,7 @@ package {{ .GeneratedPkg }}
 {{/* Add imports so the correct privacy package is imported */}}
 import (
     "github.com/99designs/gqlgen/graphql"
+    "entgo.io/ent"
     "entgo.io/ent/privacy"
     "github.com/rs/zerolog/log"
 
@@ -49,6 +50,56 @@ var selfAccessTypes = map[string]bool{
 // IsSelfAccessType returns true if the object type uses per-object FGA access checks
 func IsSelfAccessType(objectType string) bool {
     return selfAccessTypes[objectType]
+}
+
+// checkObjectIDsAccess verifies that the caller has access to all provided objects.
+func checkObjectIDsAccess(ctx context.Context, authz *fgax.Client, caller *auth.Caller, objectType fgax.Kind, relation string, objectIDs []string) error {
+    seen := make(map[string]struct{}, len(objectIDs))
+    uniqueIDs := make([]string, 0, len(objectIDs))
+
+    for _, id := range objectIDs {
+        if id == "" {
+            continue
+        }
+
+        if _, ok := seen[id]; ok {
+            continue
+        }
+
+        seen[id] = struct{}{}
+        uniqueIDs = append(uniqueIDs, id)
+    }
+
+    if len(uniqueIDs) == 0 {
+        log.Error().Str("object_type", string(objectType)).Str("relation", relation).Msg("no object ids found for access check, denying")
+
+        return ErrPermissionDenied
+    }
+
+    orgContext := newOrganizationContextKey(caller.SubjectEmail)
+    checks := make([]fgax.AccessCheck, 0, len(uniqueIDs))
+
+    for _, id := range uniqueIDs {
+        checks = append(checks, fgax.AccessCheck{
+            Relation:    relation,
+            ObjectType:  objectType,
+            ObjectID:    id,
+            SubjectType: caller.SubjectType(),
+            SubjectID:   caller.SubjectID,
+            Context:     orgContext,
+        })
+    }
+
+    log.Debug().Interface("access_checks", checks).Msg("checking relationship tuples")
+
+    allowedIDs, err := authz.BatchCheckObjectAccess(ctx, checks)
+    if err == nil && len(allowedIDs) == len(uniqueIDs) {
+        return privacy.Allow
+    }
+
+    log.Error().Err(err).Str("object_type", string(objectType)).Str("relation", relation).Int("requested", len(uniqueIDs)).Int("allowed", len(allowedIDs)).Msg("access denied")
+
+    return ErrPermissionDenied
 }
 
 {{- range $n := $nodes }}
@@ -152,7 +203,7 @@ func IsSelfAccessType(objectType string) bool {
 
     {{ if $n.Annotations.EntGQL | hasMutationInputSet }}
     func (m *{{ $mutator }}) CheckAccessForEdit(ctx context.Context) error {
-        var objectID string
+        var objectIDs []string
 
         {{ if $orgOwned }}
         caller, ok := auth.CallerFromContext(ctx)
@@ -181,7 +232,9 @@ func IsSelfAccessType(objectType string) bool {
             }
         }
 
-        objectID = orgID
+        if orgID != "" {
+            objectIDs = []string{orgID}
+        }
         {{ else }}
 
         gCtx := graphql.GetFieldContext(ctx)
@@ -191,48 +244,141 @@ func IsSelfAccessType(objectType string) bool {
             return privacy.Skipf("not a graphql request, no context to check")
         }
 
-        {{ if hasCreateID $n.Annotations.Authz.IDField }}
-        // get the input from the context
-        gInput := gCtx.Args["input"]
+        {{ if ne $idField "ID" -}}
+        switch {
+        case m.Op().Is(ent.OpCreate):
+            if id, ok := m.{{ $idField }}(); ok && id != "" {
+                objectIDs = append(objectIDs, id)
+            }
 
-        // check if the input is a Create{{ $name }}Input
-        input, ok := gInput.(Create{{ $name }}Input)
-        if ok {
-            {{- if $nillable }}
-            objectID = *input.{{ $idField }}
-            {{ else }}
-            objectID = input.{{ $idField }}
-            {{ end }}
-        }
-        {{- end }}
+            {{ if hasCreateID $n.Annotations.Authz.IDField -}}
+            if len(objectIDs) == 0 {
+                switch gInput := gCtx.Args["input"].(type) {
+                case Create{{ $name }}Input:
+                    {{- if $nillable }}
+                    if gInput.{{ $idField }} != nil && *gInput.{{ $idField }} != "" {
+                        objectIDs = append(objectIDs, *gInput.{{ $idField }})
+                    }
+                    {{- else }}
+                    if gInput.{{ $idField }} != "" {
+                        objectIDs = append(objectIDs, gInput.{{ $idField }})
+                    }
+                    {{- end }}
 
-        // check the id from the args
-        if objectID == "" {
-            objectID, _ = gCtx.Args["{{ $idField | ToLower }}"].(string)
-        }
+                case []*Create{{ $name }}Input:
+                    for _, item := range gInput {
+                        if item == nil {
+                            continue
+                        }
 
-        {{- if ne $idField "ID" }}
-        // if this is still empty, we need to query the object to get the object id
-        // this happens on join tables where we have the join ID (for updates and deletes)
-        if objectID == "" {
-            id, ok := gCtx.Args["id"].(string)
-            if ok {
-                // allow this query to run
+                        {{ if $nillable -}}
+                        if item.{{ $idField }} != nil && *item.{{ $idField }} != "" {
+                            objectIDs = append(objectIDs, *item.{{ $idField }})
+                        }
+                        {{- else -}}
+                        if item.{{ $idField }} != "" {
+                            objectIDs = append(objectIDs, item.{{ $idField }})
+                        }
+                        {{- end }}
+                    }
+                }
+            }
+            {{- end }}
+
+            if len(objectIDs) == 0 {
+                if id, ok := gCtx.Args["{{ $idField | ToLower }}"].(string); ok && id != "" {
+                    objectIDs = append(objectIDs, id)
+                }
+            }
+
+        case m.Op().Is(ent.OpUpdateOne | ent.OpDeleteOne):
+            id, _ := m.ID()
+            if id == "" {
+                id, _ = gCtx.Args["id"].(string)
+            }
+
+            if id != "" {
                 reqCtx := auth.WithInternalReadContext(ctx)
+
                 ob, err := m.Client().{{ $name }}.Query().Where({{ $name | ToLower }}.ID(id)).Only(reqCtx)
                 if err != nil {
                     return privacy.Skipf("nil request, skipping auth check")
                 }
-                objectID = ob.{{ $idField }}
+
+                if ob.{{ $idField }} != "" {
+                    objectIDs = append(objectIDs, ob.{{ $idField }})
+                }
+            }
+
+            if len(objectIDs) == 0 {
+                if parentID, ok := gCtx.Args["{{ $idField | ToLower }}"].(string); ok && parentID != "" {
+                    objectIDs = append(objectIDs, parentID)
+                }
+            }
+
+        case m.Op().Is(ent.OpUpdate | ent.OpDelete):
+            reqCtx := auth.WithInternalReadContext(ctx)
+
+            rowIDs, err := m.IDs(reqCtx)
+            if err != nil {
+                return privacy.Skipf("unable to get mutation ids, skipping auth check")
+            }
+
+            if len(rowIDs) == 0 {
+                if argIDs, ok := gCtx.Args["ids"].([]string); ok && len(argIDs) > 0 {
+                    rowIDs = argIDs
+                }
+            }
+
+            if len(rowIDs) == 0 {
+                return privacy.Allowf("no matching rows for mutation")
+            }
+
+            obs, err := m.Client().{{ $name }}.Query().Where({{ $name | ToLower }}.IDIn(rowIDs...)).All(reqCtx)
+            if err != nil {
+                return privacy.Skipf("unable to load objects for auth check")
+            }
+
+            for _, ob := range obs {
+                if ob.{{ $idField }} != "" {
+                    objectIDs = append(objectIDs, ob.{{ $idField }})
+                }
             }
         }
-        {{- end }}
-        {{- end }}
+        {{- else -}}
+        switch {
+        case m.Op().Is(ent.OpCreate):
+            return privacy.Skipf("create operation, skipping edit access check")
 
-        // request is for a list objects, will get filtered in interceptors
-        if objectID == ""  {
-            return privacy.Allowf("nil request, bypassing auth check")
+        case m.Op().Is(ent.OpUpdateOne | ent.OpDeleteOne):
+            if id, ok := m.ID(); ok && id != "" {
+                objectIDs = append(objectIDs, id)
+            } else if id, ok := gCtx.Args["id"].(string); ok && id != "" {
+                objectIDs = append(objectIDs, id)
+            }
+
+        case m.Op().Is(ent.OpUpdate | ent.OpDelete):
+            reqCtx := auth.WithInternalReadContext(ctx)
+
+            rowIDs, err := m.IDs(reqCtx)
+            if err != nil {
+                return privacy.Skipf("unable to get mutation ids, skipping auth check")
+            }
+
+            if len(rowIDs) == 0 {
+                if argIDs, ok := gCtx.Args["ids"].([]string); ok && len(argIDs) > 0 {
+                    rowIDs = argIDs
+                }
+            }
+
+            if len(rowIDs) == 0 {
+                return privacy.Allowf("no matching rows for mutation")
+            }
+
+            objectIDs = rowIDs
         }
+        {{- end }}
+        {{- end }}
 
         caller, ok := auth.CallerFromContext(ctx)
         if !ok || caller == nil {
@@ -240,26 +386,7 @@ func IsSelfAccessType(objectType string) bool {
             return privacy.Skipf("unable to get caller from context")
         }
 
-        ac := fgax.AccessCheck{
-            Relation: fgax.CanEdit,
-            ObjectType:  "{{ $objectType | ToLower }}",
-            ObjectID: objectID,
-            SubjectType: caller.SubjectType(),
-            SubjectID: caller.SubjectID,
-            Context: newOrganizationContextKey(caller.SubjectEmail),
-        }
-
-        log.Debug().Interface("access_check", ac).Msg("checking relationship tuples")
-
-        access, err := m.Authz.CheckAccess(ctx, ac)
-        if err == nil && access {
-            return privacy.Allow
-        }
-
-        log.Error().Interface("access_check", ac).Bool("access_result", access).Msg("access denied")
-
-        // return error if the action is not allowed
-        return ErrPermissionDenied
+        return checkObjectIDsAccess(ctx, &m.Authz, caller, "{{ $objectType | ToLower }}", fgax.CanEdit, objectIDs)
     }
 
     func (m *{{ $mutator }}) CheckAccessForDelete(ctx context.Context) error {
@@ -270,39 +397,101 @@ func IsSelfAccessType(objectType string) bool {
             return privacy.Skipf("not a graphql request, no context to check")
         }
 
-        objectID, ok := gCtx.Args["id"].(string)
-        if !ok {
-            log.Info().Msg("no id found in args, skipping auth check, will be filtered in hooks")
-
-            return privacy.Allowf("nil request, bypassing auth check")
+        if !m.Op().Is(ent.OpDelete | ent.OpDeleteOne) {
+            return privacy.Skipf("not a delete operation, skipping delete access check")
         }
+
+        var objectIDs []string
+
+        {{ if ne $idField "ID" -}}
+        switch {
+        case m.Op().Is(ent.OpDeleteOne):
+            id, _ := m.ID()
+            if id == "" {
+                id, _ = gCtx.Args["id"].(string)
+            }
+
+            if id != "" {
+                reqCtx := auth.WithInternalReadContext(ctx)
+
+                ob, err := m.Client().{{ $name }}.Query().Where({{ $name | ToLower }}.ID(id)).Only(reqCtx)
+                if err != nil {
+                    return privacy.Skipf("nil request, skipping auth check")
+                }
+
+                if ob.{{ $idField }} != "" {
+                    objectIDs = append(objectIDs, ob.{{ $idField }})
+                }
+            }
+
+        case m.Op().Is(ent.OpDelete):
+            reqCtx := auth.WithInternalReadContext(ctx)
+
+            rowIDs, err := m.IDs(reqCtx)
+            if err != nil {
+                return privacy.Skipf("unable to get mutation ids, skipping auth check")
+            }
+
+            if len(rowIDs) == 0 {
+                if argIDs, ok := gCtx.Args["ids"].([]string); ok && len(argIDs) > 0 {
+                    rowIDs = argIDs
+                }
+            }
+
+            if len(rowIDs) == 0 {
+                return privacy.Allowf("no matching rows for mutation")
+            }
+
+            obs, err := m.Client().{{ $name }}.Query().Where({{ $name | ToLower }}.IDIn(rowIDs...)).All(reqCtx)
+            if err != nil {
+                return privacy.Skipf("unable to load objects for auth check")
+            }
+
+            for _, ob := range obs {
+                if ob.{{ $idField }} != "" {
+                    objectIDs = append(objectIDs, ob.{{ $idField }})
+                }
+            }
+        }
+        {{- else -}}
+        switch {
+        case m.Op().Is(ent.OpDeleteOne):
+            if id, ok := m.ID(); ok && id != "" {
+                objectIDs = append(objectIDs, id)
+            } else if id, ok := gCtx.Args["id"].(string); ok && id != "" {
+                objectIDs = append(objectIDs, id)
+            }
+
+        case m.Op().Is(ent.OpDelete):
+            reqCtx := auth.WithInternalReadContext(ctx)
+
+            rowIDs, err := m.IDs(reqCtx)
+            if err != nil {
+                return privacy.Skipf("unable to get mutation ids, skipping auth check")
+            }
+
+            if len(rowIDs) == 0 {
+                if argIDs, ok := gCtx.Args["ids"].([]string); ok && len(argIDs) > 0 {
+                    rowIDs = argIDs
+                }
+            }
+
+            if len(rowIDs) == 0 {
+                return privacy.Allowf("no matching rows for mutation")
+            }
+
+            objectIDs = rowIDs
+        }
+        {{- end }}
 
         caller, ok := auth.CallerFromContext(ctx)
         if !ok || caller == nil {
             log.Error().Msg("unable to get caller from context")
+
             return privacy.Skipf("unable to get caller from context")
         }
 
-        ac := fgax.AccessCheck{
-            Relation: fgax.CanDelete,
-            ObjectType:  "{{ $objectType | ToLower }}",
-            ObjectID: objectID,
-            SubjectType: caller.SubjectType(),
-            SubjectID: caller.SubjectID,
-            Context: newOrganizationContextKey(caller.SubjectEmail),
-        }
-
-        log.Debug().Interface("access_check", ac).Msg("checking relationship tuples")
-
-        access, err := m.Authz.CheckAccess(ctx, ac)
-        if err == nil && access {
-            return privacy.Allow
-        }
-
-        log.Error().Interface("access_check", ac).Bool("access_result", access).Msg("access denied")
-
-        // return error if the action is not allowed
-        return ErrPermissionDenied
+        return checkObjectIDsAccess(ctx, &m.Authz, caller, "{{ $objectType | ToLower }}", fgax.CanDelete, objectIDs)
     }
     {{- end }}
     {{- end }}
