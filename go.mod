@@ -37,7 +37,7 @@ require (
 	github.com/theopenlane/httpsling v0.3.0
 	github.com/theopenlane/logx v0.1.1
 	github.com/theopenlane/utils v0.7.6
-	github.com/urfave/cli/v3 v3.14.0
+	github.com/urfave/cli/v3 v3.15.0
 	github.com/vmihailenco/msgpack/v5 v5.4.1
 	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.38.0
