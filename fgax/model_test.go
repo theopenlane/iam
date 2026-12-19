@@ -5,10 +5,14 @@ import (
 
 	openfga "github.com/openfga/go-sdk"
 	typesystem "github.com/openfga/openfga/pkg/typesystem"
-	"github.com/stretchr/testify/assert"
+	"google.golang.org/protobuf/testing/protocmp"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestNewDirectRelation(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name        string
 		role        string
@@ -26,14 +30,18 @@ func TestNewDirectRelation(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			userset := newDirectRelation(tc.role)
 
-			assert.Equal(t, tc.expectedRes, userset)
+			assert.Check(t, is.DeepEqual(userset, tc.expectedRes, protocmp.Transform()))
 		})
 	}
 }
 
 func TestNewComputedUsersetRelation(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name        string
 		relation    string
@@ -52,14 +60,18 @@ func TestNewComputedUsersetRelation(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			userset := newComputedUsersetRelation(tc.relation)
 
-			assert.Equal(t, tc.expectedRes, userset)
+			assert.Check(t, is.DeepEqual(userset, tc.expectedRes))
 		})
 	}
 }
 
 func TestNewTupleUsersetRelation(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name         string
 		relation     string
@@ -85,14 +97,18 @@ func TestNewTupleUsersetRelation(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			userset := newTupleUsersetRelation(tc.relation, tc.fromRelation)
 
-			assert.Equal(t, tc.expectedRes, userset)
+			assert.Check(t, is.DeepEqual(userset, tc.expectedRes))
 		})
 	}
 }
 
 func TestCreateNewMetadata(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name       string
 		relation   string
@@ -127,14 +143,18 @@ func TestCreateNewMetadata(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			rd := createNewMetadata(tc.relation, tc.userType)
 
-			assert.Equal(t, tc.expectedRD, rd)
+			assert.Check(t, is.DeepEqual(rd, tc.expectedRD))
 		})
 	}
 }
 
 func TestCreateUsersets(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name           string
 		role           string
@@ -230,18 +250,22 @@ func TestCreateUsersets(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			uses, directRelation := createUsersets(RoleRequest{
 				Role:      tc.role,
 				Relations: tc.relations,
 			})
 
-			assert.Equal(t, tc.expectedUses, uses)
-			assert.Equal(t, tc.expectedDirect, directRelation)
+			assert.Check(t, is.DeepEqual(uses, tc.expectedUses, protocmp.Transform()))
+			assert.Check(t, is.Equal(directRelation, tc.expectedDirect))
 		})
 	}
 }
 
 func TestGenerateUserset(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name                string
 		role                string
@@ -400,14 +424,16 @@ func TestGenerateUserset(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			userset, metadata := generateUserset(RoleRequest{
 				Role:                tc.role,
 				Relations:           tc.relations,
 				RelationCombination: tc.relationCombination,
 			})
 
-			assert.Equal(t, tc.expectedUserset, userset)
-			assert.Equal(t, tc.expectedMetadata, metadata)
+			assert.Check(t, is.DeepEqual(userset, tc.expectedUserset, protocmp.Transform()))
+			assert.Check(t, is.DeepEqual(metadata, tc.expectedMetadata))
 		})
 	}
 }

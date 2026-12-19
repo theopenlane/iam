@@ -10,26 +10,30 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/pquerna/otp/totp"
 	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestOTPManager(t *testing.T) {
+	t.Parallel()
+
 	codeLength := 10
 	svc := NewOTP(
 		WithCodeLength(codeLength),
 	)
 
 	code, hash, err := svc.OTPCode("mitb@theopenlane.io", Email)
-	assert.NoErrorf(t, err, "failed to create code: %v", err)
+	assert.NilError(t, err, "failed to create code: %v", err)
 
-	assert.Len(t, code, codeLength, "incorrect code length")
+	assert.Check(t, is.Len(code, codeLength), "incorrect code length")
 
 	err = svc.ValidateOTP(code, hash)
-	assert.NoErrorf(t, err, "failed to validate code: %v", err)
+	assert.NilError(t, err, "failed to validate code: %v", err)
 }
 
 func TestTOTPSecret(t *testing.T) {
+	t.Parallel()
+
 	svc := NewOTP(
 		WithIssuer("authenticator.local"),
 		WithSecret(Secret{
@@ -47,11 +51,13 @@ func TestTOTPSecret(t *testing.T) {
 	}
 
 	secret, err := svc.TOTPSecret(user)
-	assert.NoError(t, err)
-	assert.NotNil(t, secret, "no secret generated")
+	assert.NilError(t, err)
+	assert.Check(t, secret != "", "no secret generated")
 }
 
 func TestTOTPQRString(t *testing.T) {
+	t.Parallel()
+
 	svc := NewOTP(
 		WithIssuer("authenticator.local"),
 		WithSecret(Secret{
@@ -60,7 +66,7 @@ func TestTOTPQRString(t *testing.T) {
 		}),
 	).(*OTP)
 	encrypted, err := svc.encrypt("5UEP2YNN7GWAMUFHS65SH7ONWZVZ3LKF")
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	user := &User{
 		IsTOTPAllowed:     true,
@@ -73,15 +79,17 @@ func TestTOTPQRString(t *testing.T) {
 	}
 
 	qrString, err := svc.TOTPQRString(user)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	expectedString := "otpauth://totp/authenticator.local:+17853931234?algorithm=" +
 		"SHA1&digits=6&issuer=authenticator.local&period=30&secret=" +
 		"5UEP2YNN7GWAMUFHS65SH7ONWZVZ3LKF"
-	assert.Equal(t, expectedString, qrString, "TOTP QR string does not match")
+	assert.Check(t, is.Equal(qrString, expectedString), "TOTP QR string does not match")
 }
 
 func TestTOTPDecryptedSecret(t *testing.T) {
+	t.Parallel()
+
 	svc := NewOTP(
 		WithIssuer("authenticator.local"),
 		WithSecret(Secret{
@@ -91,16 +99,18 @@ func TestTOTPDecryptedSecret(t *testing.T) {
 	).(*OTP)
 
 	encrypted, err := svc.encrypt("5UEP2YNN7GWAMUFHS65SH7ONWZVZ3LKF")
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	decryptedSecret, err := svc.TOTPDecryptedSecret(encrypted)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	expectedString := "5UEP2YNN7GWAMUFHS65SH7ONWZVZ3LKF"
-	assert.Equal(t, expectedString, decryptedSecret)
+	assert.Check(t, is.Equal(decryptedSecret, expectedString))
 }
 
 func TestEncryptsWithLatestSecret(t *testing.T) {
+	t.Parallel()
+
 	svc := &OTP{
 		secrets: []Secret{
 			{Version: 0, Key: "key-0"},
@@ -110,17 +120,19 @@ func TestEncryptsWithLatestSecret(t *testing.T) {
 	}
 	secret := "some-secret-value"
 	s, err := svc.encrypt(secret)
-	assert.NoError(t, err, "failed to encrypt secret")
+	assert.NilError(t, err, "failed to encrypt secret")
 
-	assert.NotEqual(t, secret, s, "value not encrypted")
-	assert.True(t, strings.HasPrefix(s, "2:"), "value not encrypted with latest secret")
+	assert.Check(t, secret != s, "value not encrypted")
+	assert.Check(t, strings.HasPrefix(s, "2:"), "value not encrypted with latest secret")
 
 	s, err = svc.decrypt(s)
-	assert.NoError(t, err, "failed to decrypt secret")
+	assert.NilError(t, err, "failed to decrypt secret")
 
-	assert.Equal(t, secret, s, "value not decrypted")
+	assert.Check(t, is.Equal(s, secret), "value not decrypted")
 }
 func TestGenerateRecoveryCodes(t *testing.T) {
+	t.Parallel()
+
 	o := &OTP{
 		recoveryCodeCount:  5,
 		recoveryCodeLength: 8,
@@ -128,22 +140,26 @@ func TestGenerateRecoveryCodes(t *testing.T) {
 
 	codes := o.GenerateRecoveryCodes()
 
-	assert.Len(t, codes, 5, "incorrect number of recovery codes generated")
+	assert.Check(t, is.Len(codes, 5), "incorrect number of recovery codes generated")
 
 	for _, code := range codes {
-		assert.Len(t, code, 8, "incorrect recovery code length")
+		assert.Check(t, is.Len(code, 8), "incorrect recovery code length")
 	}
 }
 
 func TestGenerateOTP(t *testing.T) {
+	t.Parallel()
+
 	otp, err := GenerateOTP("ABCDEFGHIJKL", "issuer", "user@example.com")
-	assert.NoError(t, err)
-	assert.Len(t, otp, 6, "incorrect otp length")
+	assert.NilError(t, err)
+	assert.Check(t, is.Len(otp, 6), "incorrect otp length")
 }
 
 func TestValidateTOTPRejectsReplay(t *testing.T) {
+	t.Parallel()
+
 	mr, err := miniredis.Run()
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -159,19 +175,19 @@ func TestValidateTOTPRejectsReplay(t *testing.T) {
 	user := &User{ID: "user-1", Email: sql.NullString{String: "mitb@theopenlane.io", Valid: true}}
 
 	encrypted, err := svc.TOTPSecret(user)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	user.TFASecret = encrypted
 
 	plain, err := svc.TOTPDecryptedSecret(encrypted)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	code, err := totp.GenerateCode(plain, time.Now())
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
-	require.NoError(t, svc.ValidateTOTP(context.Background(), user, code))
-	assert.ErrorIs(t, svc.ValidateTOTP(context.Background(), user, code), ErrCodeIsNoLongerValid)
+	assert.NilError(t, svc.ValidateTOTP(context.Background(), user, code))
+	assert.Check(t, is.ErrorIs(svc.ValidateTOTP(context.Background(), user, code), ErrCodeIsNoLongerValid))
 
 	// the claim must outlive the full validation window of the previous period
-	assert.Equal(t, keyTTL, mr.TTL("user-1_"+code))
+	assert.Check(t, is.Equal(mr.TTL("user-1_"+code), keyTTL))
 }

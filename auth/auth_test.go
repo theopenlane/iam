@@ -8,9 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	echo "github.com/theopenlane/echox"
 	"github.com/theopenlane/echox/middleware/echocontext"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/auth"
 	"github.com/theopenlane/iam/sessions"
@@ -126,15 +127,14 @@ func TestGetAccessToken(t *testing.T) {
 
 			gotTks, err := auth.GetBearerToken(ctx)
 			if tc.wantErr {
-				assert.Error(t, err)
-				assert.Equal(t, tc.err, err)
-				assert.Empty(t, gotTks)
+				assert.ErrorIs(t, err, tc.err)
+				assert.Check(t, is.Len(gotTks, 0))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.wantTks, gotTks)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(gotTks, tc.wantTks))
 		})
 	}
 }
@@ -199,15 +199,14 @@ func TestGetRefreshToken(t *testing.T) {
 
 			gotTks, err := auth.GetRefreshToken(ctx)
 			if tc.wantErr {
-				assert.Error(t, err)
-				assert.Equal(t, tc.err, err)
-				assert.Empty(t, gotTks)
+				assert.ErrorIs(t, err, tc.err)
+				assert.Check(t, is.Len(gotTks, 0))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.wantTks, gotTks)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(gotTks, tc.wantTks))
 		})
 	}
 }
@@ -310,7 +309,7 @@ func TestCookieExpired(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := auth.CookieExpired(tc.cookie)
-			assert.Equal(t, tc.want, got)
+			assert.Check(t, is.Equal(got, tc.want))
 		})
 	}
 }
@@ -387,15 +386,14 @@ func TestGetAPIKey(t *testing.T) {
 
 			gotKey, err := auth.GetAPIKey(ctx)
 			if tc.wantErr {
-				assert.Error(t, err)
-				assert.Equal(t, tc.err, err)
-				assert.Empty(t, gotKey)
+				assert.ErrorIs(t, err, tc.err)
+				assert.Check(t, is.Len(gotKey, 0))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.Equal(t, tc.wantKey, gotKey)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(gotKey, tc.wantKey))
 		})
 	}
 }
@@ -447,12 +445,11 @@ func TestGetBearerTokenFromWebsocketRequest(t *testing.T) {
 
 			token, err := auth.GetBearerTokenFromWebsocketRequest(payload)
 			if tc.wantErr {
-				assert.Error(t, err)
-				assert.Equal(t, tc.wantErrType, err)
-				assert.Empty(t, token)
+				assert.ErrorIs(t, err, tc.wantErrType)
+				assert.Check(t, is.Len(token, 0))
 			} else {
-				assert.NoError(t, err)
-				assert.Equal(t, tc.wantToken, token)
+				assert.NilError(t, err)
+				assert.Check(t, is.Equal(token, tc.wantToken))
 			}
 		})
 	}

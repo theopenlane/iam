@@ -3,12 +3,15 @@ package entfga_test
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/entfga"
 )
 
 func TestEnum(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name     string
 		role     string
@@ -38,8 +41,10 @@ func TestEnum(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			res := entfga.Enum(tc.role)
-			assert.Equal(t, tc.expected, res)
+			assert.Check(t, is.Equal(res, tc.expected))
 		})
 	}
 }

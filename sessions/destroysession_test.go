@@ -8,9 +8,10 @@ import (
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/sessions"
 )
@@ -34,8 +35,7 @@ func (failingDeleteStore) TakeSession(context.Context, string) (string, error) {
 func newDestroyTestConfig(t *testing.T) (sessions.SessionConfig, sessions.Store[map[string]any], *miniredis.Miniredis) {
 	t.Helper()
 
-	mr, err := miniredis.Run()
-	require.NoError(t, err)
+	mr := miniredis.RunT(t)
 
 	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 
@@ -54,7 +54,7 @@ func requestWithSessionCookie(t *testing.T, sc sessions.SessionConfig, userID st
 
 	createRec := httptest.NewRecorder()
 	_, err := sc.CreateAndStoreSession(context.Background(), createRec, userID)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/logout", nil)
 	for _, c := range createRec.Result().Cookies() {
@@ -65,54 +65,59 @@ func requestWithSessionCookie(t *testing.T, sc sessions.SessionConfig, userID st
 }
 
 func TestDestroySession(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("removes the persisted session and expires the cookie", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		req := requestWithSessionCookie(t, sc, "user-123")
 
 		session, err := sc.SessionManager.Get(req, sc.CookieConfig.Name)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		sessionID := sc.SessionManager.GetSessionIDFromCookie(session)
-		require.NotEmpty(t, sessionID)
+		assert.Assert(t, sessionID != "")
 
 		exists, err := sc.RedisStore.Exists(ctx, sessionID)
-		require.NoError(t, err)
-		require.Equal(t, int64(1), exists)
+		assert.NilError(t, err)
+		assert.Equal(t, exists, int64(1))
 
 		destroyRec := httptest.NewRecorder()
 		err = sc.DestroySession(ctx, destroyRec, req)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		// the persisted session is gone
 		exists, err = sc.RedisStore.Exists(ctx, sessionID)
-		require.NoError(t, err)
-		assert.Equal(t, int64(0), exists)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(exists, int64(0)))
 
 		// the cookie is expired on the response
 		cookies := destroyRec.Result().Cookies()
-		require.Len(t, cookies, 1)
-		assert.Equal(t, sc.CookieConfig.Name, cookies[0].Name)
-		assert.Equal(t, -1, cookies[0].MaxAge)
+		assert.Assert(t, is.Len(cookies, 1))
+		assert.Check(t, is.Equal(cookies[0].Name, sc.CookieConfig.Name))
+		assert.Check(t, is.Equal(cookies[0].MaxAge, -1))
 	})
 
 	t.Run("no session cookie is a no-op that still returns nil", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/logout", nil)
 		rec := httptest.NewRecorder()
 
 		err := sc.DestroySession(ctx, rec, req)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("malformed session cookie is a no-op that still returns nil", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/logout", nil)
 		req.AddCookie(&http.Cookie{
@@ -126,12 +131,13 @@ func TestDestroySession(t *testing.T) {
 		rec := httptest.NewRecorder()
 
 		err := sc.DestroySession(ctx, rec, req)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 	})
 
 	t.Run("returns an error and keeps the cookie when the persisted session cannot be deleted", func(t *testing.T) {
-		sc, _, mr := newDestroyTestConfig(t)
-		defer mr.Close()
+		t.Parallel()
+
+		sc, _, _ := newDestroyTestConfig(t)
 
 		req := requestWithSessionCookie(t, sc, "user-err")
 
@@ -143,26 +149,28 @@ func TestDestroySession(t *testing.T) {
 		err := failing.DestroySession(ctx, destroyRec, req)
 
 		// the failure is surfaced, not swallowed
-		assert.ErrorIs(t, err, errDeleteSession)
+		assert.Check(t, is.ErrorIs(err, errDeleteSession))
 
 		// the cookie is NOT expired, so the client is forced to retry rather than believe it logged out
-		assert.Empty(t, destroyRec.Result().Cookies())
+		assert.Check(t, is.Len(destroyRec.Result().Cookies(), 0))
 	})
 
 	t.Run("expires the cookie without a persistent store", func(t *testing.T) {
+		t.Parallel()
+
 		cc := sessions.DebugOnlyCookieConfig
 		sm := sessions.NewCookieStore[map[string]any](cc, []byte("my-signing-secret"), []byte("encryptionsecret"))
 
 		// no WithPersistence, so RedisStore is nil
 		sc := sessions.NewSessionConfig(sm)
 		sc.CookieConfig = cc
-		require.Nil(t, sc.RedisStore)
+		assert.Assert(t, is.Nil(sc.RedisStore))
 
 		// manually create a session cookie using the same store
 		setRec := httptest.NewRecorder()
 		session := sm.New(cc.Name)
 		session.Set(sessions.GenerateSessionID(), map[string]any{sessions.UserIDKey: "user-x"})
-		require.NoError(t, session.Save(setRec))
+		assert.NilError(t, session.Save(setRec))
 
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/logout", nil)
 		for _, c := range setRec.Result().Cookies() {
@@ -171,18 +179,22 @@ func TestDestroySession(t *testing.T) {
 
 		destroyRec := httptest.NewRecorder()
 		err := sc.DestroySession(ctx, destroyRec, req)
-		assert.NoError(t, err)
+		assert.NilError(t, err)
 
 		cookies := destroyRec.Result().Cookies()
-		require.Len(t, cookies, 1)
-		assert.Equal(t, -1, cookies[0].MaxAge)
+		assert.Assert(t, is.Len(cookies, 1))
+		assert.Check(t, is.Equal(cookies[0].MaxAge, -1))
 	})
 }
 
 // TestCookieStoreDestroy covers the fix that makes Store.Destroy build the deletion cookie from the
 // full store config rather than only the path, so it reliably matches the original cookie
 func TestCookieStoreDestroy(t *testing.T) {
+	t.Parallel()
+
 	t.Run("replaces the original cookie with an expired one matching its identity", func(t *testing.T) {
+		t.Parallel()
+
 		cfg := &sessions.CookieConfig{
 			Name:     "sess",
 			Domain:   "example.com",
@@ -197,45 +209,52 @@ func TestCookieStoreDestroy(t *testing.T) {
 		setRec := httptest.NewRecorder()
 		session := cs.New(cfg.Name)
 		session.Set(sessions.GenerateSessionID(), map[string]any{sessions.UserIDKey: "user-x"})
-		require.NoError(t, session.Save(setRec))
+		assert.NilError(t, session.Save(setRec))
 
 		setCookies := setRec.Result().Cookies()
-		require.Len(t, setCookies, 1)
+		assert.Assert(t, is.Len(setCookies, 1))
 
 		original := setCookies[0]
-		require.NotEmpty(t, original.Value)
-		require.Equal(t, "example.com", original.Domain) // the attribute the buggy deletion dropped
+		assert.Assert(t, original.Value != "")
+		assert.Equal(t, original.Domain, "example.com") // the attribute the buggy deletion dropped
 
 		// destroy and capture the deletion cookie
 		destroyRec := httptest.NewRecorder()
 		cs.Destroy(destroyRec, cfg.Name)
 
 		delCookies := destroyRec.Result().Cookies()
-		require.Len(t, delCookies, 1)
+		assert.Assert(t, is.Len(delCookies, 1))
 
 		deletion := delCookies[0]
 
 		// the deletion cookie must share the original's identity (name+domain+path) and security
 		// attributes, otherwise the browser stores a second, non-matching cookie and keeps the original.
 		// This is exactly what the old Destroy did by dropping Domain/Secure/SameSite
-		assert.Equal(t, original.Name, deletion.Name)
-		assert.Equal(t, original.Domain, deletion.Domain)
-		assert.Equal(t, original.Path, deletion.Path)
-		assert.Equal(t, original.Secure, deletion.Secure)
-		assert.Equal(t, original.SameSite, deletion.SameSite)
+		expected := &http.Cookie{ //nolint:gosec
+			Name:     original.Name,
+			Domain:   original.Domain,
+			Path:     original.Path,
+			Secure:   original.Secure,
+			SameSite: original.SameSite,
 
-		// and it must actually expire and empty the value so the original is replaced, not duplicated
-		assert.Equal(t, -1, deletion.MaxAge)
-		assert.Empty(t, deletion.Value)
+			// and it must actually expire and empty the value so the original is replaced, not duplicated
+			MaxAge: -1,
+			Value:  "",
+		}
+
+		assert.Check(t, is.DeepEqual(deletion, expected,
+			cmpopts.IgnoreFields(http.Cookie{}, "Quoted", "Expires", "RawExpires", "HttpOnly", "Partitioned", "Raw", "Unparsed")))
 	})
 
 	t.Run("sets no cookie when no name can be resolved", func(t *testing.T) {
+		t.Parallel()
+
 		cfg := &sessions.CookieConfig{Path: "/"} // empty Name
 		cs := sessions.NewCookieStore[map[string]any](cfg, []byte("my-signing-secret"), []byte("encryptionsecret"))
 
 		rec := httptest.NewRecorder()
 		cs.Destroy(rec, "") // empty name and empty config name resolves to no cookie
 
-		assert.Empty(t, rec.Result().Cookies())
+		assert.Check(t, is.Len(rec.Result().Cookies(), 0))
 	})
 }

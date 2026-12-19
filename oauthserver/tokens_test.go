@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/tokens"
 )
@@ -19,10 +20,10 @@ func newTestKeyring(t *testing.T) (*tokens.APITokenKeyring, []byte) {
 
 	secret := make([]byte, tokens.MinAPITokenSecretLength)
 	_, err := rand.Read(secret)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	keyring, err := tokens.NewAPITokenKeyring(tokens.APITokenKey{Version: "v1", Secret: secret, Status: tokens.KeyStatusActive})
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	return keyring, secret
 }
@@ -33,7 +34,7 @@ func newTestIssuer(t *testing.T) *TokenIssuer {
 	keyring, _ := newTestKeyring(t)
 
 	issuer, err := NewTokenIssuer((&tokens.TokenManager{}).WithAPITokenKeyring(keyring))
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	return issuer
 }
@@ -43,6 +44,8 @@ func stored(tok *Token) StoredToken {
 }
 
 func TestTokenKindPrefix(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		kind TokenKind
@@ -57,12 +60,16 @@ func TestTokenKindPrefix(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, tc.kind.Prefix())
+			t.Parallel()
+
+			assert.Check(t, is.Equal(tc.kind.Prefix(), tc.want))
 		})
 	}
 }
 
 func TestTokenKindValid(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		kind TokenKind
@@ -78,30 +85,38 @@ func TestTokenKindValid(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, tc.kind.Valid())
+			t.Parallel()
+
+			assert.Check(t, is.Equal(tc.kind.Valid(), tc.want))
 		})
 	}
 }
 
 func TestTokenKindValues(t *testing.T) {
+	t.Parallel()
+
 	values := TokenKind("").Values()
 
-	assert.ElementsMatch(t, []string{"REQUEST", "CODE", "ACCESS", "REFRESH"}, values)
+	assert.Check(t, is.DeepEqual(values, []string{"REQUEST", "CODE", "ACCESS", "REFRESH"}, cmpopts.SortSlices(strings.Compare)))
 
 	for _, v := range values {
-		assert.True(t, TokenKind(v).Valid(), v)
+		assert.Check(t, TokenKind(v).Valid(), v)
 	}
 }
 
 func TestTokenKindMarshalGQL(t *testing.T) {
+	t.Parallel()
+
 	var buf bytes.Buffer
 
 	KindAccess.MarshalGQL(&buf)
 
-	assert.Equal(t, `"ACCESS"`, buf.String())
+	assert.Check(t, is.Equal(buf.String(), `"ACCESS"`))
 }
 
 func TestTokenKindUnmarshalGQL(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name    string
 		value   any
@@ -115,21 +130,25 @@ func TestTokenKindUnmarshalGQL(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			var k TokenKind
 
 			err := k.UnmarshalGQL(tc.value)
 			if tc.wantErr {
-				assert.ErrorIs(t, err, ErrInvalidTokenKind)
+				assert.Check(t, is.ErrorIs(err, ErrInvalidTokenKind))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, k)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(k, tc.want))
 		})
 	}
 }
 
 func TestKindOf(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		raw  string
@@ -145,12 +164,16 @@ func TestKindOf(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, KindOf(tc.raw))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(KindOf(tc.raw), tc.want))
 		})
 	}
 }
 
 func TestIsAccessToken(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		raw  string
@@ -164,12 +187,16 @@ func TestIsAccessToken(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, IsAccessToken(tc.raw))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(IsAccessToken(tc.raw), tc.want))
 		})
 	}
 }
 
 func TestNewTokenIssuer(t *testing.T) {
+	t.Parallel()
+
 	keyring, _ := newTestKeyring(t)
 
 	tests := []struct {
@@ -184,19 +211,23 @@ func TestNewTokenIssuer(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			issuer, err := NewTokenIssuer(tc.tm)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.NotNil(t, issuer)
+			assert.NilError(t, err)
+			assert.Check(t, issuer != nil)
 		})
 	}
 }
 
 func TestIssue(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name          string
 		kind          TokenKind
@@ -213,11 +244,13 @@ func TestIssue(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			keyring, _ := newTestKeyring(t)
 			tm := (&tokens.TokenManager{}).WithAPITokenKeyring(keyring)
 
 			issuer, err := NewTokenIssuer(tm)
-			require.NoError(t, err)
+			assert.NilError(t, err)
 
 			if tc.removeKeyring {
 				tm.WithAPITokenKeyring(nil)
@@ -225,25 +258,27 @@ func TestIssue(t *testing.T) {
 
 			tok, err := issuer.Issue(tc.kind)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.kind, tok.Kind)
-			assert.True(t, strings.HasPrefix(tok.Value, tc.kind.Prefix()), tok.Value)
-			assert.Equal(t, tc.kind, KindOf(tok.Value))
-			assert.NotContains(t, tok.Hash, tok.Value)
-			assert.True(t, tok.ExpiresAt.After(time.Now()))
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(tok.Kind, tc.kind))
+			assert.Check(t, strings.HasPrefix(tok.Value, tc.kind.Prefix()), tok.Value)
+			assert.Check(t, is.Equal(KindOf(tok.Value), tc.kind))
+			assert.Check(t, !strings.Contains(tok.Hash, tok.Value))
+			assert.Check(t, tok.ExpiresAt.After(time.Now()))
 
 			other, err := issuer.Issue(tc.kind)
-			require.NoError(t, err)
-			assert.NotEqual(t, tok.Value, other.Value)
+			assert.NilError(t, err)
+			assert.Check(t, tok.Value != other.Value)
 		})
 	}
 }
 
 func TestIssueWithExpiresAt(t *testing.T) {
+	t.Parallel()
+
 	issuer := newTestIssuer(t)
 	expiresAt := time.Now().Add(90 * 24 * time.Hour)
 
@@ -258,31 +293,33 @@ func TestIssueWithExpiresAt(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			tok, err := issuer.Issue(tc.kind, WithExpiresAt(expiresAt))
-			require.NoError(t, err)
+			assert.NilError(t, err)
 
-			assert.True(t, tok.ExpiresAt.Equal(expiresAt))
-			assert.Equal(t, tc.kind, KindOf(tok.Value))
-			assert.NoError(t, issuer.Verify(tok.Value, stored(tok)))
+			assert.Check(t, tok.ExpiresAt.Equal(expiresAt))
+			assert.Check(t, is.Equal(KindOf(tok.Value), tc.kind))
+			assert.NilError(t, issuer.Verify(tok.Value, stored(tok)))
 		})
 	}
 
 	t.Run("unknown kind", func(t *testing.T) {
 		_, err := issuer.Issue("BOGUS", WithExpiresAt(expiresAt))
-		assert.ErrorIs(t, err, ErrTokenInvalid)
+		assert.Check(t, is.ErrorIs(err, ErrTokenInvalid))
 	})
 }
 
 func TestLookup(t *testing.T) {
+	t.Parallel()
+
 	issuer := newTestIssuer(t)
 
 	access, err := issuer.Issue(KindAccess)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	refresh, err := issuer.Issue(KindRefresh)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	_, secret, ok := strings.Cut(access.Value, ".")
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
 	tests := []struct {
 		name     string
@@ -304,31 +341,33 @@ func TestLookup(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			kind, id, err := issuer.Lookup(tc.raw)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantKind, kind)
-			assert.Equal(t, tc.wantID, id.String())
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(kind, tc.wantKind))
+			assert.Check(t, is.Equal(id.String(), tc.wantID))
 		})
 	}
 }
 
 func TestVerify(t *testing.T) {
+	t.Parallel()
+
 	issuer := newTestIssuer(t)
 
 	tok, err := issuer.Issue(KindAccess)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	other, err := issuer.Issue(KindAccess)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	refresh, err := issuer.Issue(KindRefresh)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	idPart, _, ok := strings.Cut(tok.Value, ".")
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
 	withID := stored(tok)
 	withID.ID = other.ID.String()
@@ -359,11 +398,11 @@ func TestVerify(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			err := issuer.Verify(tc.raw, tc.stored)
 			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
+				assert.Check(t, is.ErrorIs(err, tc.wantErr))
 				return
 			}
 
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 
@@ -371,24 +410,24 @@ func TestVerify(t *testing.T) {
 		keyring, v1 := newTestKeyring(t)
 
 		rotated, err := NewTokenIssuer((&tokens.TokenManager{}).WithAPITokenKeyring(keyring))
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		old, err := rotated.Issue(KindRefresh)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		v2 := make([]byte, tokens.MinAPITokenSecretLength)
 		_, err = rand.Read(v2)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
-		require.NoError(t, keyring.Upsert(tokens.APITokenKey{Version: "v2", Secret: v2, Status: tokens.KeyStatusActive}))
-		assert.NoError(t, rotated.Verify(old.Value, stored(old)))
+		assert.NilError(t, keyring.Upsert(tokens.APITokenKey{Version: "v2", Secret: v2, Status: tokens.KeyStatusActive}))
+		assert.NilError(t, rotated.Verify(old.Value, stored(old)))
 
 		fresh, err := rotated.Issue(KindRefresh)
-		require.NoError(t, err)
-		assert.Equal(t, "v2", fresh.KeyVersion)
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(fresh.KeyVersion, "v2"))
 
-		require.NoError(t, keyring.Upsert(tokens.APITokenKey{Version: "v1", Secret: v1, Status: tokens.KeyStatusRevoked}))
-		assert.ErrorIs(t, rotated.Verify(old.Value, stored(old)), ErrTokenInvalid)
-		assert.NoError(t, rotated.Verify(fresh.Value, stored(fresh)))
+		assert.NilError(t, keyring.Upsert(tokens.APITokenKey{Version: "v1", Secret: v1, Status: tokens.KeyStatusRevoked}))
+		assert.Check(t, is.ErrorIs(rotated.Verify(old.Value, stored(old)), ErrTokenInvalid))
+		assert.NilError(t, rotated.Verify(fresh.Value, stored(fresh)))
 	})
 }

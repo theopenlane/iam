@@ -9,23 +9,23 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"github.com/theopenlane/utils/ulids"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
+	"gotest.tools/v3/assert/opt"
 
 	"github.com/theopenlane/iam/tokens"
 )
 
-var testKey ed25519.PrivateKey
+func newTestKey(t *testing.T) ed25519.PrivateKey {
+	t.Helper()
 
-func init() {
-	var err error
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	assert.NilError(t, err)
 
-	_, testKey, err = ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		panic(err)
-	}
+	return key
 }
 
 func setupTestTokenManager(t *testing.T) *tokens.TokenManager {
@@ -37,11 +37,29 @@ func setupTestTokenManager(t *testing.T) *tokens.TokenManager {
 		RefreshOverlap:  -15 * time.Minute,
 	}
 
-	tm, err := tokens.NewWithKey(testKey, conf)
-	assert.NoError(t, err)
+	tm, err := tokens.NewWithKey(newTestKey(t), conf)
+	assert.NilError(t, err)
 
 	return tm
 }
+
+func expectedImpersonationClaims(opts tokens.CreateImpersonationTokenOptions) *tokens.ImpersonationClaims {
+	return &tokens.ImpersonationClaims{
+		Issuer:            "https://auth.example.com",
+		Subject:           opts.TargetUserID,
+		Audience:          jwt.ClaimStrings{"https://api.example.com"},
+		UserID:            opts.TargetUserID,
+		OrgID:             opts.OrganizationID,
+		ImpersonatorID:    opts.ImpersonatorID,
+		ImpersonatorEmail: opts.ImpersonatorEmail,
+		Type:              opts.Type,
+		Reason:            opts.Reason,
+		TargetUserEmail:   opts.TargetUserEmail,
+		OriginalToken:     opts.OriginalToken,
+	}
+}
+
+var ignoreGeneratedImpersonationFields = cmpopts.IgnoreFields(tokens.ImpersonationClaims{}, "ID", "SessionID", "IssuedAt", "ExpiresAt", "NotBefore")
 
 func TestTokenManager_CreateImpersonationToken(t *testing.T) {
 	tm := setupTestTokenManager(t)
@@ -71,20 +89,12 @@ func TestTokenManager_CreateImpersonationToken(t *testing.T) {
 				claims := &tokens.ImpersonationClaims{}
 				parser := jwt.NewParser()
 				_, _, err := parser.ParseUnverified(token, claims)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
-				assert.Equal(t, opts.ImpersonatorID, claims.ImpersonatorID)
-				assert.Equal(t, opts.ImpersonatorEmail, claims.ImpersonatorEmail)
-				assert.Equal(t, opts.TargetUserID, claims.UserID)
-				assert.Equal(t, opts.TargetUserID, claims.Subject)
-				assert.Equal(t, opts.TargetUserEmail, claims.TargetUserEmail)
-				assert.Equal(t, opts.OrganizationID, claims.OrgID)
-				assert.Equal(t, opts.Type, claims.Type)
-				assert.Equal(t, opts.Reason, claims.Reason)
-				assert.Equal(t, opts.OriginalToken, claims.OriginalToken)
-				assert.NotEmpty(t, claims.SessionID)
-				assert.NotEmpty(t, claims.ID)
-				assert.Equal(t, claims.SessionID, claims.ID)
+				assert.Check(t, is.DeepEqual(claims, expectedImpersonationClaims(opts), ignoreGeneratedImpersonationFields))
+				assert.Check(t, claims.SessionID != "")
+				assert.Check(t, claims.ID != "")
+				assert.Check(t, is.Equal(claims.ID, claims.SessionID))
 			},
 		},
 		{
@@ -104,11 +114,11 @@ func TestTokenManager_CreateImpersonationToken(t *testing.T) {
 				claims := &tokens.ImpersonationClaims{}
 				parser := jwt.NewParser()
 				_, _, err := parser.ParseUnverified(token, claims)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				// Check duration was applied correctly
 				expectedExpiry := time.Now().Add(48 * time.Hour)
-				assert.WithinDuration(t, expectedExpiry, claims.ExpiresAt.Time, 5*time.Second)
+				assert.Check(t, is.DeepEqual(claims.ExpiresAt.Time, expectedExpiry, opt.TimeWithThreshold(5*time.Second)))
 			},
 		},
 		{
@@ -128,11 +138,11 @@ func TestTokenManager_CreateImpersonationToken(t *testing.T) {
 				claims := &tokens.ImpersonationClaims{}
 				parser := jwt.NewParser()
 				_, _, err := parser.ParseUnverified(token, claims)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				// Check default duration was applied (15 minutes for admin)
 				expectedExpiry := time.Now().Add(15 * time.Minute)
-				assert.WithinDuration(t, expectedExpiry, claims.ExpiresAt.Time, 5*time.Second)
+				assert.Check(t, is.DeepEqual(claims.ExpiresAt.Time, expectedExpiry, opt.TimeWithThreshold(5*time.Second)))
 			},
 		},
 		{
@@ -150,11 +160,11 @@ func TestTokenManager_CreateImpersonationToken(t *testing.T) {
 				claims := &tokens.ImpersonationClaims{}
 				parser := jwt.NewParser()
 				_, _, err := parser.ParseUnverified(token, claims)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				// Check default duration was applied (15 minutes for unknown)
 				expectedExpiry := time.Now().Add(15 * time.Minute)
-				assert.WithinDuration(t, expectedExpiry, claims.ExpiresAt.Time, 5*time.Second)
+				assert.Check(t, is.DeepEqual(claims.ExpiresAt.Time, expectedExpiry, opt.TimeWithThreshold(5*time.Second)))
 			},
 		},
 		{
@@ -173,11 +183,11 @@ func TestTokenManager_CreateImpersonationToken(t *testing.T) {
 				claims := &tokens.ImpersonationClaims{}
 				parser := jwt.NewParser()
 				_, _, err := parser.ParseUnverified(token, claims)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				// Check default duration was applied (30 minutes for support)
 				expectedExpiry := time.Now().Add(30 * time.Minute)
-				assert.WithinDuration(t, expectedExpiry, claims.ExpiresAt.Time, 5*time.Second)
+				assert.Check(t, is.DeepEqual(claims.ExpiresAt.Time, expectedExpiry, opt.TimeWithThreshold(5*time.Second)))
 			},
 		},
 		{
@@ -196,11 +206,11 @@ func TestTokenManager_CreateImpersonationToken(t *testing.T) {
 				claims := &tokens.ImpersonationClaims{}
 				parser := jwt.NewParser()
 				_, _, err := parser.ParseUnverified(token, claims)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				// Check default duration was applied (2 hours for job)
 				expectedExpiry := time.Now().Add(2 * time.Hour)
-				assert.WithinDuration(t, expectedExpiry, claims.ExpiresAt.Time, 5*time.Second)
+				assert.Check(t, is.DeepEqual(claims.ExpiresAt.Time, expectedExpiry, opt.TimeWithThreshold(5*time.Second)))
 			},
 		},
 	}
@@ -209,12 +219,12 @@ func TestTokenManager_CreateImpersonationToken(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			token, err := tm.CreateImpersonationToken(ctx, tt.opts)
 			if tt.wantErr {
-				assert.Error(t, err)
+				assert.Assert(t, err != nil)
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.NotEmpty(t, token)
+			assert.NilError(t, err)
+			assert.Check(t, token != "")
 
 			if tt.verify != nil {
 				tt.verify(t, token, tt.opts)
@@ -240,48 +250,40 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 	}
 
 	validToken, err := tm.CreateImpersonationToken(ctx, validOpts)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	tests := []struct {
 		name      string
 		token     string
 		setupFunc func() string
-		wantErr   bool
-		errCheck  func(t *testing.T, err error)
+		wantErr   error
 		verify    func(t *testing.T, claims *tokens.ImpersonationClaims)
 	}{
 		{
-			name:    "valid token",
-			token:   validToken,
-			wantErr: false,
+			name:  "valid token",
+			token: validToken,
 			verify: func(t *testing.T, claims *tokens.ImpersonationClaims) {
-				assert.Equal(t, validOpts.ImpersonatorID, claims.ImpersonatorID)
-				assert.Equal(t, validOpts.TargetUserID, claims.UserID)
-				assert.Equal(t, validOpts.Type, claims.Type)
+				assert.Check(t, is.Equal(claims.ImpersonatorID, validOpts.ImpersonatorID))
+				assert.Check(t, is.Equal(claims.UserID, validOpts.TargetUserID))
+				assert.Check(t, is.Equal(claims.Type, validOpts.Type))
 			},
 		},
 		{ //nolint:gosec // obviously not a real token
 			name:    "malformed token",
 			token:   "not.a.valid.token",
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Contains(t, err.Error(), "token is malformed")
-			},
+			wantErr: jwt.ErrTokenMalformed,
 		},
 		{
 			name:    "empty token",
 			token:   "",
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Contains(t, err.Error(), "token is malformed")
-			},
+			wantErr: jwt.ErrTokenMalformed,
 		},
 		{
 			name: "token with wrong signature",
 			setupFunc: func() string {
 				// Create a different key to sign with
 				_, differentKey, err := ed25519.GenerateKey(rand.Reader)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				wrongConf := tokens.Config{
 					Audience:        "https://api.example.com",
@@ -292,17 +294,14 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 				}
 
 				wrongTM, err := tokens.NewWithKey(differentKey, wrongConf)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				token, err := wrongTM.CreateImpersonationToken(ctx, validOpts)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return token
 			},
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Contains(t, err.Error(), "unknown signing key")
-			},
+			wantErr: tokens.ErrUnknownSigningKey,
 		},
 		{
 			name: "expired token",
@@ -311,14 +310,11 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 				expiredOpts.Duration = -1 * time.Hour // Already expired
 
 				token, err := tm.CreateImpersonationToken(ctx, expiredOpts)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return token
 			},
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Contains(t, err.Error(), "expired")
-			},
+			wantErr: jwt.ErrTokenExpired,
 		},
 		{
 			name: "token missing impersonation type",
@@ -336,14 +332,11 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 
 				token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 				tokenString, err := tm.Sign(token)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return tokenString
 			},
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Equal(t, tokens.ErrMissingImpersonationType, err)
-			},
+			wantErr: tokens.ErrMissingImpersonationType,
 		},
 		{
 			name: "token missing impersonator ID",
@@ -360,14 +353,11 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 
 				token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 				tokenString, err := tm.Sign(token)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return tokenString
 			},
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Equal(t, tokens.ErrMissingImpersonatorID, err)
-			},
+			wantErr: tokens.ErrMissingImpersonatorID,
 		},
 		{
 			name: "token missing target user ID",
@@ -384,14 +374,11 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 
 				token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 				tokenString, err := tm.Sign(token)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return tokenString
 			},
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Equal(t, tokens.ErrMissingTargetUserID, err)
-			},
+			wantErr: tokens.ErrMissingTargetUserID,
 		},
 		{
 			name: "token with invalid audience",
@@ -408,14 +395,11 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 
 				token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 				tokenString, err := tm.Sign(token)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return tokenString
 			},
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Contains(t, err.Error(), "audience")
-			},
+			wantErr: jwt.ErrTokenInvalidAudience,
 		},
 		{
 			name: "token with invalid issuer",
@@ -432,14 +416,11 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 
 				token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 				tokenString, err := tm.Sign(token)
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return tokenString
 			},
-			wantErr: true,
-			errCheck: func(t *testing.T, err error) {
-				assert.Contains(t, err.Error(), "issuer")
-			},
+			wantErr: jwt.ErrTokenInvalidIssuer,
 		},
 	}
 
@@ -451,18 +432,14 @@ func TestTokenManager_ValidateImpersonationToken(t *testing.T) {
 			}
 
 			claims, err := tm.ValidateImpersonationToken(ctx, token)
-			if tt.wantErr {
-				assert.Error(t, err)
-
-				if tt.errCheck != nil {
-					tt.errCheck(t, err)
-				}
+			if tt.wantErr != nil {
+				assert.Check(t, is.ErrorIs(err, tt.wantErr))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.NotNil(t, claims)
+			assert.NilError(t, err)
+			assert.Assert(t, claims != nil)
 
 			if tt.verify != nil {
 				tt.verify(t, claims)
@@ -490,42 +467,35 @@ func TestTokenManager_ImpersonationTokenLifecycle(t *testing.T) {
 
 	// Create token
 	token, err := tm.CreateImpersonationToken(ctx, opts)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, token)
+	assert.NilError(t, err)
+	assert.Check(t, token != "")
 
 	// Validate token
 	claims, err := tm.ValidateImpersonationToken(ctx, token)
-	assert.NoError(t, err)
-	assert.NotNil(t, claims)
+	assert.NilError(t, err)
+	assert.Assert(t, claims != nil)
 
 	// Verify all claims match
-	assert.Equal(t, opts.ImpersonatorID, claims.ImpersonatorID)
-	assert.Equal(t, opts.ImpersonatorEmail, claims.ImpersonatorEmail)
-	assert.Equal(t, opts.TargetUserID, claims.UserID)
-	assert.Equal(t, opts.TargetUserEmail, claims.TargetUserEmail)
-	assert.Equal(t, opts.OrganizationID, claims.OrgID)
-	assert.Equal(t, opts.Type, claims.Type)
-	assert.Equal(t, opts.Reason, claims.Reason)
-	assert.Equal(t, opts.OriginalToken, claims.OriginalToken)
+	assert.Check(t, is.DeepEqual(claims, expectedImpersonationClaims(opts), ignoreGeneratedImpersonationFields))
 
 	// Test parsed IDs
-	assert.Equal(t, opts.TargetUserID, claims.ParseUserID().String())
-	assert.Equal(t, opts.OrganizationID, claims.ParseOrgID().String())
-	assert.Equal(t, opts.ImpersonatorID, claims.ParseImpersonatorID().String())
+	assert.Check(t, is.Equal(claims.ParseUserID().String(), opts.TargetUserID))
+	assert.Check(t, is.Equal(claims.ParseOrgID().String(), opts.OrganizationID))
+	assert.Check(t, is.Equal(claims.ParseImpersonatorID().String(), opts.ImpersonatorID))
 
 	// Test type checking
-	assert.True(t, claims.IsSupportImpersonation())
-	assert.False(t, claims.IsJobImpersonation())
-	assert.False(t, claims.IsAdminImpersonation())
+	assert.Check(t, claims.IsSupportImpersonation())
+	assert.Check(t, !claims.IsJobImpersonation())
+	assert.Check(t, !claims.IsAdminImpersonation())
 }
 
 func TestTokenManager_ImpersonationTokenWithDifferentKeyIDs(t *testing.T) {
 	// Test token validation with multiple keys (key rotation scenario)
 	_, key1, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	_, key2, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := tokens.Config{
 		Audience:        "https://api.example.com",
@@ -536,11 +506,11 @@ func TestTokenManager_ImpersonationTokenWithDifferentKeyIDs(t *testing.T) {
 	}
 
 	tm, err := tokens.NewWithKey(key1, conf)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	// Add second key
 	keyID := ulids.New()
-	assert.NoError(t, tm.AddSigningKey(keyID, key2))
+	assert.NilError(t, tm.AddSigningKey(keyID, key2))
 
 	ctx := context.Background()
 	opts := tokens.CreateImpersonationTokenOptions{
@@ -554,31 +524,31 @@ func TestTokenManager_ImpersonationTokenWithDifferentKeyIDs(t *testing.T) {
 
 	// Create token with first key
 	token1, err := tm.CreateImpersonationToken(ctx, opts)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	// Switch to second key
 	err = tm.UseSigningKey(keyID)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	// Create token with second key
 	token2, err := tm.CreateImpersonationToken(ctx, opts)
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	// Both tokens should validate successfully
 	claims1, err := tm.ValidateImpersonationToken(ctx, token1)
-	assert.NoError(t, err)
-	assert.NotNil(t, claims1)
+	assert.NilError(t, err)
+	assert.Check(t, claims1 != nil)
 
 	claims2, err := tm.ValidateImpersonationToken(ctx, token2)
-	assert.NoError(t, err)
-	assert.NotNil(t, claims2)
+	assert.NilError(t, err)
+	assert.Check(t, claims2 != nil)
 }
 
 func TestTokenManager_ValidateImpersonationTokenSuspendedUser(t *testing.T) {
 	ctx := context.Background()
 
 	mr, err := miniredis.Run()
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	defer mr.Close()
 
@@ -602,15 +572,15 @@ func TestTokenManager_ValidateImpersonationTokenSuspendedUser(t *testing.T) {
 	for name, suspended := range map[string]string{"impersonator": opts.ImpersonatorID, "target user": opts.TargetUserID} {
 		t.Run(name+" suspended", func(t *testing.T) {
 			token, err := tm.CreateImpersonationToken(ctx, opts)
-			require.NoError(t, err)
+			assert.NilError(t, err)
 
 			_, err = tm.ValidateImpersonationToken(ctx, token)
-			require.NoError(t, err)
+			assert.NilError(t, err)
 
-			require.NoError(t, tm.SuspendUser(ctx, suspended, time.Hour))
+			assert.NilError(t, tm.SuspendUser(ctx, suspended, time.Hour))
 
 			_, err = tm.ValidateImpersonationToken(ctx, token)
-			assert.ErrorIs(t, err, tokens.ErrTokenInvalid)
+			assert.Check(t, is.ErrorIs(err, tokens.ErrTokenInvalid))
 
 			mr.FlushAll()
 		})

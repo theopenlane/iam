@@ -3,12 +3,15 @@ package auth_test
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/auth"
 )
 
 func TestOrganizationRoleTypeIsValid(t *testing.T) {
+	t.Parallel()
+
 	type testCase struct {
 		name     string
 		role     string
@@ -60,12 +63,16 @@ func TestOrganizationRoleTypeIsValid(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			ort := auth.OrganizationRoleType(tc.role)
-			assert.Equal(t, tc.expected, ort.IsValid())
+			assert.Check(t, is.Equal(ort.IsValid(), tc.expected))
 		})
 	}
 }
 func TestToOrganizationRoleType(t *testing.T) {
+	t.Parallel()
+
 	type testCase struct {
 		name         string
 		input        string
@@ -126,9 +133,11 @@ func TestToOrganizationRoleType(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			role, ok := auth.ToOrganizationRoleType(tc.input)
-			assert.Equal(t, tc.expectedOk, ok)
-			assert.Equal(t, tc.expectedRole, role)
+			assert.Check(t, is.Equal(ok, tc.expectedOk))
+			assert.Check(t, is.Equal(role, tc.expectedRole))
 		})
 	}
 }

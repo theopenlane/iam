@@ -6,7 +6,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/oauthserver"
 )
@@ -30,12 +31,12 @@ func TestCheckCallback(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			err := c.checkCallback(tc.result, "s1")
 			if tc.want == nil {
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return
 			}
 
-			assert.ErrorIs(t, err, tc.want)
+			assert.Check(t, is.ErrorIs(err, tc.want))
 		})
 	}
 }
@@ -45,16 +46,16 @@ func TestCallbackServer(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	cb.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, clientPath, nil))
-	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"client_id":"x"}`, rec.Body.String())
+	assert.Check(t, is.Equal(rec.Code, http.StatusOK))
+	assert.Check(t, is.Equal(rec.Body.String(), `{"client_id":"x"}`))
 
 	rec = httptest.NewRecorder()
 	query := url.Values{oauthserver.ParamCode: {"c1"}, oauthserver.ParamState: {"s1"}}
 	cb.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, callbackPath+"?"+query.Encode(), nil))
-	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, "c1", (<-cb.result).Get(oauthserver.ParamCode))
+	assert.Check(t, is.Equal(rec.Code, http.StatusOK))
+	assert.Check(t, is.Equal((<-cb.result).Get(oauthserver.ParamCode), "c1"))
 
 	rec = httptest.NewRecorder()
 	cb.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/other", nil))
-	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Check(t, is.Equal(rec.Code, http.StatusNotFound))
 }

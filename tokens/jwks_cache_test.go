@@ -7,18 +7,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
+	"gotest.tools/v3/poll"
 
 	"github.com/theopenlane/iam/tokens"
 )
 
 func TestJWKSCache(t *testing.T) {
 	_, key1, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	_, key2, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := tokens.Config{
 		Audience:        "test-audience",
@@ -30,61 +32,76 @@ func TestJWKSCache(t *testing.T) {
 	}
 
 	tm, err := tokens.NewWithKey(key1, conf)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	t.Run("cache hit on subsequent calls", func(t *testing.T) {
 		keys1, err := tm.Keys()
-		require.NoError(t, err)
-		assert.Equal(t, 1, keys1.Len())
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(keys1.Len(), 1))
 
 		keys2, err := tm.Keys()
-		require.NoError(t, err)
-		assert.Equal(t, 1, keys2.Len())
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(keys2.Len(), 1))
 	})
 
 	t.Run("cache invalidates when key added", func(t *testing.T) {
 		keys1, err := tm.Keys()
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		originalLen := keys1.Len()
 
 		err = tm.AddSigningKeyWithID("new-key", key2)
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		keys2, err := tm.Keys()
-		require.NoError(t, err)
-		assert.Equal(t, originalLen+1, keys2.Len())
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(keys2.Len(), originalLen+1))
 	})
 
 	t.Run("cache expires after TTL", func(t *testing.T) {
 		keys1, err := tm.Keys()
-		require.NoError(t, err)
-		assert.Greater(t, keys1.Len(), 0)
+		assert.NilError(t, err)
+		assert.Check(t, keys1.Len() > 0)
 
-		time.Sleep(60 * time.Millisecond)
+		cached, err := tm.Keys()
+		assert.NilError(t, err)
+		assert.Check(t, cached == keys1)
 
-		keys2, err := tm.Keys()
-		require.NoError(t, err)
-		assert.Equal(t, keys1.Len(), keys2.Len())
+		poll.WaitOn(t, jwksRebuilt(tm, keys1), poll.WithDelay(10*time.Millisecond), poll.WithTimeout(time.Second))
 	})
 
 	t.Run("cache invalidates when key removed", func(t *testing.T) {
 		keys1, err := tm.Keys()
-		require.NoError(t, err)
+		assert.NilError(t, err)
 
 		originalLen := keys1.Len()
 
 		tm.RemoveSigningKeyByID("new-key")
 
 		keys2, err := tm.Keys()
-		require.NoError(t, err)
-		assert.Equal(t, originalLen-1, keys2.Len())
+		assert.NilError(t, err)
+		assert.Check(t, is.Equal(keys2.Len(), originalLen-1))
 	})
+}
+
+func jwksRebuilt(tm *tokens.TokenManager, previous jwk.Set) poll.Check {
+	return func(_ poll.LogT) poll.Result {
+		keys, err := tm.Keys()
+		if err != nil {
+			return poll.Error(err)
+		}
+
+		if keys == previous {
+			return poll.Continue("jwks still served from cache")
+		}
+
+		return poll.Compare(is.Equal(keys.Len(), previous.Len()))
+	}
 }
 
 func TestJWKSCacheDefault(t *testing.T) {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := tokens.Config{
 		Audience:        "test-audience",
@@ -95,19 +112,19 @@ func TestJWKSCacheDefault(t *testing.T) {
 	}
 
 	tm, err := tokens.NewWithKey(key, conf)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	keys, err := tm.Keys()
-	require.NoError(t, err)
-	assert.Equal(t, 1, keys.Len())
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(keys.Len(), 1))
 }
 
 func TestKeysIncludeAlgorithm(t *testing.T) {
 	_, edKey, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	conf := tokens.Config{
 		Audience:        "test-audience",
@@ -118,26 +135,26 @@ func TestKeysIncludeAlgorithm(t *testing.T) {
 	}
 
 	tm, err := tokens.NewWithKey(edKey, conf)
-	require.NoError(t, err)
+	assert.NilError(t, err)
 
 	edKID := tm.CurrentKeyID()
-	require.NoError(t, tm.AddSigningKeyWithID("rsa-key", rsaKey))
+	assert.NilError(t, tm.AddSigningKeyWithID("rsa-key", rsaKey))
 
 	keys, err := tm.Keys()
-	require.NoError(t, err)
-	require.Equal(t, 2, keys.Len())
+	assert.NilError(t, err)
+	assert.Equal(t, keys.Len(), 2)
 
 	expected := map[string]string{edKID: "EdDSA", "rsa-key": "RS256"}
 
 	for i := range keys.Len() {
 		key, ok := keys.Key(i)
-		require.True(t, ok)
+		assert.Assert(t, ok)
 
 		kid, ok := key.KeyID()
-		require.True(t, ok)
+		assert.Assert(t, ok)
 
 		alg, ok := key.Algorithm()
-		require.True(t, ok, "published JWK %s is missing alg", kid)
-		assert.Equal(t, expected[kid], alg.String())
+		assert.Assert(t, ok, "published JWK %s is missing alg", kid)
+		assert.Check(t, is.Equal(alg.String(), expected[kid]))
 	}
 }

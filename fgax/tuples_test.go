@@ -6,7 +6,8 @@ import (
 	"testing"
 
 	openfga "github.com/openfga/go-sdk"
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	mock_fga "github.com/theopenlane/iam/fgax/internal/mockery"
 )
@@ -44,8 +45,8 @@ func TestEntityString(t *testing.T) {
 			res := tc.entity.String()
 
 			// result should never be empty
-			assert.NotEmpty(t, res)
-			assert.Equal(t, tc.expectedRes, res)
+			assert.Check(t, res != "")
+			assert.Check(t, is.Equal(res, tc.expectedRes))
 		})
 	}
 }
@@ -100,16 +101,15 @@ func TestParseEntity(t *testing.T) {
 
 			// if we expect an error, check that first
 			if tc.errRes != "" {
-				assert.Error(t, err)
 				assert.ErrorContains(t, err, tc.errRes)
-				assert.Empty(t, res)
+				assert.Check(t, is.Equal(res, Entity{}))
 
 				return
 			}
 
-			assert.NoError(t, err)
-			assert.NotEmpty(t, res)
-			assert.Equal(t, tc.expectedRes, res)
+			assert.NilError(t, err)
+			assert.Check(t, res != Entity{})
+			assert.Check(t, is.Equal(res, tc.expectedRes))
 		})
 	}
 }
@@ -226,20 +226,18 @@ func TestTupleKeyToWriteRequest(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctk := tupleKeyToWriteRequest(tc.writes)
-			assert.NotEmpty(t, ctk)
+			assert.Assert(t, is.Len(ctk, tc.expectedCount))
 
 			if tc.expectedCount == 1 {
-				assert.Equal(t, tc.expectedUser, ctk[0].User)
-				assert.Equal(t, tc.expectedRelation, ctk[0].Relation)
-				assert.Equal(t, tc.expectedObject, ctk[0].Object)
+				assert.Check(t, is.Equal(ctk[0].User, tc.expectedUser))
+				assert.Check(t, is.Equal(ctk[0].Relation, tc.expectedRelation))
+				assert.Check(t, is.Equal(ctk[0].Object, tc.expectedObject))
 
 				if tc.writes[0].Condition.Name != "" {
-					assert.NotNil(t, ctk[0].Condition)
-					assert.Equal(t, tc.writes[0].Condition.Name, ctk[0].Condition.Name)
-					assert.Equal(t, tc.writes[0].Condition.Context, ctk[0].Condition.Context)
+					assert.Assert(t, ctk[0].Condition != nil)
+					assert.Check(t, is.Equal(ctk[0].Condition.Name, tc.writes[0].Condition.Name))
+					assert.Check(t, is.DeepEqual(ctk[0].Condition.Context, tc.writes[0].Condition.Context))
 				}
-			} else {
-				assert.Len(t, ctk, tc.expectedCount)
 			}
 		})
 	}
@@ -355,14 +353,12 @@ func TestTupleKeyToDeleteRequest(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctk := tupleKeyToDeleteRequest(tc.writes)
-			assert.NotEmpty(t, ctk)
+			assert.Assert(t, is.Len(ctk, tc.expectedCount))
 
 			if tc.expectedCount == 1 {
-				assert.Equal(t, tc.expectedUser, ctk[0].User)
-				assert.Equal(t, tc.expectedRelation, ctk[0].Relation)
-				assert.Equal(t, tc.expectedObject, ctk[0].Object)
-			} else {
-				assert.Len(t, ctk, tc.expectedCount)
+				assert.Check(t, is.Equal(ctk[0].User, tc.expectedUser))
+				assert.Check(t, is.Equal(ctk[0].Relation, tc.expectedRelation))
+				assert.Check(t, is.Equal(ctk[0].Object, tc.expectedObject))
 			}
 		})
 	}
@@ -430,7 +426,7 @@ func TestWriteTupleKeys(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := fc.WriteTupleKeys(context.Background(), tc.writes, tc.deletes)
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 }
@@ -494,13 +490,12 @@ func TestDeleteRelationshipTuple(t *testing.T) {
 			_, err := fc.deleteRelationshipTuple(context.Background(), tuples)
 
 			if tc.errRes != "" {
-				assert.Error(t, err)
 				assert.ErrorContains(t, err, tc.errRes)
 
 				return
 			}
 
-			assert.NoError(t, err)
+			assert.NilError(t, err)
 		})
 	}
 }
@@ -564,7 +559,7 @@ func TestGetTupleKey(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := GetTupleKey(tt.req)
-			assert.Equal(t, tt.want, got)
+			assert.Check(t, is.DeepEqual(got, tt.want))
 		})
 	}
 }
@@ -638,7 +633,7 @@ func TestCreateWildcardTuple(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			res := CreateWildcardViewerTuple(tc.objectID, tc.objectType)
-			assert.Equal(t, tc.expectedRes, res)
+			assert.Check(t, is.DeepEqual(res, tc.expectedRes))
 		})
 	}
 }

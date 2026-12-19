@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
 
 	"github.com/theopenlane/iam/fgax"
 	"github.com/theopenlane/iam/fgax/testutils"
@@ -34,7 +34,7 @@ func setupIntegrationBenchmark(b *testing.B) (*fgax.Client, context.Context, fun
 
 	tmpModelFile := b.TempDir() + "/model.fga"
 	err := os.WriteFile(tmpModelFile, []byte(benchmarkModelDSL), 0644)
-	require.NoError(b, err)
+	assert.NilError(b, err)
 
 	container := testutils.NewFGATestcontainer(ctx,
 		testutils.WithStoreName("benchmark-store"),
@@ -44,7 +44,7 @@ func setupIntegrationBenchmark(b *testing.B) (*fgax.Client, context.Context, fun
 	)
 
 	client, err := container.NewFgaClient(ctx)
-	require.NoError(b, err)
+	assert.NilError(b, err)
 
 	return client, ctx, func() {
 		container.TeardownFixture()
@@ -93,7 +93,7 @@ func makeTuples(b *testing.B, client *fgax.Client, ctx context.Context, totalTup
 
 		batch := writes[i:end]
 		_, err := client.WriteTupleKeys(ctx, batch, []fgax.TupleKey{})
-		require.NoError(b, err)
+		assert.NilError(b, err)
 	}
 }
 
@@ -152,7 +152,7 @@ func BenchmarkDeleteAllObjectRelations_Small(b *testing.B) {
 		b.StartTimer()
 
 		err := client.DeleteAllObjectRelations(ctx, fmt.Sprintf("organization:%s", targetObject), []string{})
-		require.NoError(b, err)
+		assert.NilError(b, err)
 	}
 }
 
@@ -171,7 +171,7 @@ func BenchmarkDeleteAllObjectRelations_Medium(b *testing.B) {
 		b.StartTimer()
 
 		err := client.DeleteAllObjectRelations(ctx, fmt.Sprintf("organization:%s", targetObject), []string{})
-		require.NoError(b, err)
+		assert.NilError(b, err)
 	}
 }
 
@@ -190,7 +190,7 @@ func BenchmarkDeleteAllObjectRelations_Large(b *testing.B) {
 		b.StartTimer()
 
 		err := client.DeleteAllObjectRelations(ctx, fmt.Sprintf("organization:%s", targetObject), []string{})
-		require.NoError(b, err)
+		assert.NilError(b, err)
 	}
 }
 
@@ -218,7 +218,7 @@ func BenchmarkGetTuplesForObject(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				_, err := client.GetTuplesForObject(ctx, fmt.Sprintf("organization:%s", targetObject))
-				require.NoError(b, err)
+				assert.NilError(b, err)
 			}
 		})
 	}
@@ -247,7 +247,7 @@ func BenchmarkGetAllTuples(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				_, err := client.GetAllTuples(ctx)
-				require.NoError(b, err)
+				assert.NilError(b, err)
 			}
 		})
 	}

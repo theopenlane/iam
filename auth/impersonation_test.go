@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/theopenlane/utils/ulids"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestImpersonationContext(t *testing.T) {
@@ -33,7 +34,7 @@ func TestImpersonationContext(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.ctx.IsExpired())
+			assert.Check(t, is.Equal(tt.ctx.IsExpired(), tt.want))
 		})
 	}
 }
@@ -77,19 +78,22 @@ func TestCallerFromContextWithImpersonation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := tt.setupCtx()
 			user, ok := CallerFromContext(ctx)
-			assert.Equal(t, tt.wantOk, ok)
+			assert.Check(t, is.Equal(ok, tt.wantOk))
 
 			if tt.wantOk {
-				assert.Equal(t, tt.wantUser.SubjectID, user.SubjectID)
-				assert.Equal(t, tt.wantUser.SubjectEmail, user.SubjectEmail)
+				assert.Check(t, is.Equal(user.SubjectID, tt.wantUser.SubjectID))
+				assert.Check(t, is.Equal(user.SubjectEmail, tt.wantUser.SubjectEmail))
 			}
 		})
 	}
 }
 
 func TestImpersonationAuditLog(t *testing.T) {
+	sessionID := ulids.New().String()
+	now := time.Now()
+
 	auditLog := &ImpersonationAuditLog{
-		SessionID:         ulids.New().String(),
+		SessionID:         sessionID,
 		Type:              SupportImpersonation,
 		ImpersonatorID:    "support123",
 		ImpersonatorEmail: "support@example.com",
@@ -97,7 +101,7 @@ func TestImpersonationAuditLog(t *testing.T) {
 		TargetUserEmail:   "user@example.com",
 		Action:            "start",
 		Reason:            "debugging user issue",
-		Timestamp:         time.Now(),
+		Timestamp:         now,
 		IPAddress:         "192.168.1.1",
 		UserAgent:         "Mozilla/5.0",
 		OrganizationID:    "org123",
@@ -106,17 +110,19 @@ func TestImpersonationAuditLog(t *testing.T) {
 		},
 	}
 
-	assert.NotEmpty(t, auditLog.SessionID)
-	assert.Equal(t, SupportImpersonation, auditLog.Type)
-	assert.Equal(t, "support123", auditLog.ImpersonatorID)
-	assert.Equal(t, "support@example.com", auditLog.ImpersonatorEmail)
-	assert.Equal(t, "user123", auditLog.TargetUserID)
-	assert.Equal(t, "user@example.com", auditLog.TargetUserEmail)
-	assert.Equal(t, "start", auditLog.Action)
-	assert.Equal(t, "debugging user issue", auditLog.Reason)
-	assert.NotZero(t, auditLog.Timestamp)
-	assert.Equal(t, "192.168.1.1", auditLog.IPAddress)
-	assert.Equal(t, "Mozilla/5.0", auditLog.UserAgent)
-	assert.Equal(t, "org123", auditLog.OrganizationID)
-	assert.Equal(t, "TICKET-123", auditLog.AdditionalData["ticket_id"])
+	assert.Check(t, is.DeepEqual(auditLog, &ImpersonationAuditLog{
+		SessionID:         sessionID,
+		Type:              SupportImpersonation,
+		ImpersonatorID:    "support123",
+		ImpersonatorEmail: "support@example.com",
+		TargetUserID:      "user123",
+		TargetUserEmail:   "user@example.com",
+		Action:            "start",
+		Reason:            "debugging user issue",
+		Timestamp:         now,
+		IPAddress:         "192.168.1.1",
+		UserAgent:         "Mozilla/5.0",
+		OrganizationID:    "org123",
+		AdditionalData:    map[string]any{"ticket_id": "TICKET-123"},
+	}))
 }

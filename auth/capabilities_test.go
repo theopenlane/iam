@@ -4,20 +4,24 @@ import (
 	"context"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/auth"
 )
 
 func TestCallerHasAny(t *testing.T) {
+	t.Parallel()
+
 	c := &auth.Caller{Capabilities: auth.CapBypassOrgFilter}
 
-	assert.True(t, c.HasAny(auth.CapBypassOrgFilter|auth.CapSystemAdmin))
-	assert.False(t, c.HasAny(auth.CapSystemAdmin|auth.CapInternalRead))
+	assert.Check(t, c.HasAny(auth.CapBypassOrgFilter|auth.CapSystemAdmin))
+	assert.Check(t, !c.HasAny(auth.CapSystemAdmin|auth.CapInternalRead))
 }
 
 func TestCallerHasInLineage(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name   string
 		caller *auth.Caller
@@ -31,97 +35,117 @@ func TestCallerHasInLineage(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, tc.caller.HasInLineage(auth.CapSystemAdmin))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(tc.caller.HasInLineage(auth.CapSystemAdmin), tc.want))
 		})
 	}
 }
 
 func TestWithCapabilitiesReturnsCopy(t *testing.T) {
+	t.Parallel()
+
 	original := &auth.Caller{SubjectID: "user-1", Capabilities: auth.CapInternalRead}
 
 	updated := original.WithCapabilities(auth.CapInternalOperation)
 
-	assert.False(t, original.Has(auth.CapInternalOperation))
-	assert.True(t, updated.Has(auth.CapInternalRead|auth.CapInternalOperation))
-	assert.Equal(t, "user-1", updated.SubjectID)
+	assert.Check(t, !original.Has(auth.CapInternalOperation))
+	assert.Check(t, updated.Has(auth.CapInternalRead|auth.CapInternalOperation))
+	assert.Check(t, is.Equal(updated.SubjectID, "user-1"))
 }
 
 func TestWithoutCapabilitiesReturnsCopy(t *testing.T) {
+	t.Parallel()
+
 	original := &auth.Caller{Capabilities: auth.CapInternalRead | auth.CapInternalOperation}
 
 	updated := original.WithoutCapabilities(auth.CapInternalOperation)
 
-	assert.True(t, original.Has(auth.CapInternalOperation))
-	assert.False(t, updated.Has(auth.CapInternalOperation))
-	assert.True(t, updated.Has(auth.CapInternalRead))
+	assert.Check(t, original.Has(auth.CapInternalOperation))
+	assert.Check(t, !updated.Has(auth.CapInternalOperation))
+	assert.Check(t, updated.Has(auth.CapInternalRead))
 }
 
 func TestWithCallerCapabilitiesCreatesCallerWhenMissing(t *testing.T) {
-	c, ok := auth.CallerFromContext(auth.WithCallerCapabilities(context.Background(), auth.CapInternalOperation))
-	require.True(t, ok)
+	t.Parallel()
 
-	assert.True(t, c.Has(auth.CapInternalOperation))
-	assert.Empty(t, c.SubjectID)
+	c, ok := auth.CallerFromContext(auth.WithCallerCapabilities(context.Background(), auth.CapInternalOperation))
+	assert.Assert(t, ok)
+
+	assert.Check(t, c.Has(auth.CapInternalOperation))
+	assert.Check(t, is.Len(c.SubjectID, 0))
 }
 
 func TestWithInternalOperationContextKeepsCallerIdentity(t *testing.T) {
+	t.Parallel()
+
 	original := &auth.Caller{SubjectID: "user-1", OrganizationID: "org-1", OrganizationIDs: []string{"org-1"}}
 
 	c, ok := auth.CallerFromContext(auth.WithInternalOperationContext(auth.WithCaller(context.Background(), original)))
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
-	assert.Equal(t, "user-1", c.SubjectID)
-	assert.Equal(t, "org-1", c.OrganizationID)
-	assert.True(t, c.Has(auth.CapInternalOperation))
-	assert.False(t, c.Has(auth.CapBypassOrgFilter))
-	assert.False(t, original.Has(auth.CapInternalOperation))
+	assert.Check(t, is.Equal(c.SubjectID, "user-1"))
+	assert.Check(t, is.Equal(c.OrganizationID, "org-1"))
+	assert.Check(t, c.Has(auth.CapInternalOperation))
+	assert.Check(t, !c.Has(auth.CapBypassOrgFilter))
+	assert.Check(t, !original.Has(auth.CapInternalOperation))
 }
 
 func TestWithInternalCrossOrgContext(t *testing.T) {
-	c, ok := auth.CallerFromContext(auth.WithInternalCrossOrgContext(auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "user-1"})))
-	require.True(t, ok)
+	t.Parallel()
 
-	assert.True(t, c.Has(auth.CapInternalOperation|auth.CapBypassOrgFilter))
+	c, ok := auth.CallerFromContext(auth.WithInternalCrossOrgContext(auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "user-1"})))
+	assert.Assert(t, ok)
+
+	assert.Check(t, c.Has(auth.CapInternalOperation|auth.CapBypassOrgFilter))
 }
 
 func TestWithInternalReadContext(t *testing.T) {
+	t.Parallel()
+
 	original := &auth.Caller{SubjectID: "user-1", OrganizationID: "org-1", OrganizationIDs: []string{"org-1"}}
 
 	ctx := auth.WithInternalReadContext(auth.WithCaller(context.Background(), original))
 
 	c, ok := auth.CallerFromContext(ctx)
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
-	assert.Equal(t, "user-1", c.SubjectID)
-	assert.Equal(t, "org-1", c.OrganizationID)
-	assert.Equal(t, auth.CapInternalRead, c.Capabilities)
-	assert.True(t, auth.IsInternalReadRequest(ctx))
-	assert.False(t, auth.IsInternalRequest(ctx))
-	assert.False(t, auth.HasCrossOrgCapabilities(ctx))
-	assert.False(t, original.Has(auth.CapInternalRead))
+	assert.Check(t, is.Equal(c.SubjectID, "user-1"))
+	assert.Check(t, is.Equal(c.OrganizationID, "org-1"))
+	assert.Check(t, is.Equal(c.Capabilities, auth.CapInternalRead))
+	assert.Check(t, auth.IsInternalReadRequest(ctx))
+	assert.Check(t, !auth.IsInternalRequest(ctx))
+	assert.Check(t, !auth.HasCrossOrgCapabilities(ctx))
+	assert.Check(t, !original.Has(auth.CapInternalRead))
 }
 
 func TestWithInternalReadCrossOrgContext(t *testing.T) {
+	t.Parallel()
+
 	ctx := auth.WithInternalReadCrossOrgContext(auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "user-1"}))
 
 	c, ok := auth.CallerFromContext(ctx)
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
-	assert.Equal(t, "user-1", c.SubjectID)
-	assert.Equal(t, auth.CapInternalRead|auth.CapBypassOrgFilter, c.Capabilities)
-	assert.True(t, auth.IsInternalReadRequest(ctx))
-	assert.True(t, auth.HasCrossOrgCapabilities(ctx))
-	assert.False(t, auth.IsInternalRequest(ctx))
+	assert.Check(t, is.Equal(c.SubjectID, "user-1"))
+	assert.Check(t, is.Equal(c.Capabilities, auth.CapInternalRead|auth.CapBypassOrgFilter))
+	assert.Check(t, auth.IsInternalReadRequest(ctx))
+	assert.Check(t, auth.HasCrossOrgCapabilities(ctx))
+	assert.Check(t, !auth.IsInternalRequest(ctx))
 }
 
 func TestWithCallerReplacesCapabilities(t *testing.T) {
+	t.Parallel()
+
 	ctx := auth.WithInternalOperationContext(context.Background())
 	ctx = auth.WithCaller(ctx, &auth.Caller{SubjectID: "user-1"})
 
-	assert.False(t, auth.IsInternalRequest(ctx))
+	assert.Check(t, !auth.IsInternalRequest(ctx))
 }
 
 func TestWithOrganizationBootstrapCapabilities(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name        string
 		ctx         context.Context
@@ -133,39 +157,49 @@ func TestWithOrganizationBootstrapCapabilities(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			c, ok := auth.CallerFromContext(auth.WithOrganizationBootstrapCapabilities(tc.ctx))
-			require.True(t, ok)
+			t.Parallel()
 
-			assert.True(t, c.Has(auth.CapabilitiesForOrgBootstrap()))
-			assert.Equal(t, tc.wantSubject, c.SubjectID)
+			c, ok := auth.CallerFromContext(auth.WithOrganizationBootstrapCapabilities(tc.ctx))
+			assert.Assert(t, ok)
+
+			assert.Check(t, c.Has(auth.CapabilitiesForOrgBootstrap()))
+			assert.Check(t, is.Equal(c.SubjectID, tc.wantSubject))
 		})
 	}
 }
 
 func TestWithOrgInternalCallerDropsUser(t *testing.T) {
+	t.Parallel()
+
 	ctx := auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "user-1", Capabilities: auth.CapSystemAdmin})
 
 	c, ok := auth.CallerFromContext(auth.WithOrgInternalCaller(ctx, "org-1"))
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
-	assert.Empty(t, c.SubjectID)
-	assert.Equal(t, "org-1", c.OrganizationID)
-	assert.Equal(t, auth.CapInternalOperation, c.Capabilities)
+	assert.Check(t, is.Len(c.SubjectID, 0))
+	assert.Check(t, is.Equal(c.OrganizationID, "org-1"))
+	assert.Check(t, is.Equal(c.Capabilities, auth.CapInternalOperation))
 }
 
 func TestWithSystemSweepContext(t *testing.T) {
-	c, ok := auth.CallerFromContext(auth.WithSystemSweepContext(context.Background()))
-	require.True(t, ok)
+	t.Parallel()
 
-	assert.Equal(t, auth.CapBypassOrgFilter|auth.CapInternalOperation|auth.CapSystemSweep, c.Capabilities)
+	c, ok := auth.CallerFromContext(auth.WithSystemSweepContext(context.Background()))
+	assert.Assert(t, ok)
+
+	assert.Check(t, is.Equal(c.Capabilities, auth.CapBypassOrgFilter|auth.CapInternalOperation|auth.CapSystemSweep))
 }
 
 func TestCapabilitiesForSystemAdmin(t *testing.T) {
-	assert.Equal(t, auth.CapSystemAdmin|auth.CapBypassOrgFilter|auth.CapBypassFeatureCheck, auth.CapabilitiesForSystemAdmin(true))
-	assert.Equal(t, auth.Capability(0), auth.CapabilitiesForSystemAdmin(false))
+	t.Parallel()
+
+	assert.Check(t, is.Equal(auth.CapabilitiesForSystemAdmin(true), auth.CapSystemAdmin|auth.CapBypassOrgFilter|auth.CapBypassFeatureCheck))
+	assert.Check(t, is.Equal(auth.CapabilitiesForSystemAdmin(false), auth.Capability(0)))
 }
 
 func TestContextCapabilityChecks(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name             string
 		ctx              context.Context
@@ -218,51 +252,61 @@ func TestContextCapabilityChecks(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.wantInternal, auth.IsInternalRequest(tc.ctx))
-			assert.Equal(t, tc.wantInternalRead, auth.IsInternalReadRequest(tc.ctx))
-			assert.Equal(t, tc.wantCrossOrg, auth.HasCrossOrgCapabilities(tc.ctx))
-			assert.Equal(t, tc.wantFullSystem, auth.HasFullSystemCapabilities(tc.ctx))
-			assert.Equal(t, tc.wantLineageAdmin, auth.HasInLineageContextCaller(tc.ctx, auth.CapSystemAdmin))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(auth.IsInternalRequest(tc.ctx), tc.wantInternal))
+			assert.Check(t, is.Equal(auth.IsInternalReadRequest(tc.ctx), tc.wantInternalRead))
+			assert.Check(t, is.Equal(auth.HasCrossOrgCapabilities(tc.ctx), tc.wantCrossOrg))
+			assert.Check(t, is.Equal(auth.HasFullSystemCapabilities(tc.ctx), tc.wantFullSystem))
+			assert.Check(t, is.Equal(auth.HasInLineageContextCaller(tc.ctx, auth.CapSystemAdmin), tc.wantLineageAdmin))
 		})
 	}
 }
 
 func TestIsInternalRequestDoesNotCreateCaller(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	auth.IsInternalRequest(ctx)
 
 	_, ok := auth.CallerFromContext(ctx)
-	assert.False(t, ok)
+	assert.Check(t, !ok)
 }
 
 func TestCallerFromContextNilCaller(t *testing.T) {
+	t.Parallel()
+
 	_, ok := auth.CallerFromContext(auth.WithCaller(context.Background(), nil))
 
-	assert.False(t, ok)
+	assert.Check(t, !ok)
 }
 
 func TestWithCallerScopedToOrg(t *testing.T) {
+	t.Parallel()
+
 	original := &auth.Caller{SubjectID: "user-1", OrganizationID: "org-1", OrganizationIDs: []string{"org-1", "org-2"}}
 	ctx := auth.WithCaller(context.Background(), original)
 
 	scoped, ok := auth.CallerFromContext(auth.WithCallerScopedToOrg(ctx, "org-2"))
-	require.True(t, ok)
+	assert.Assert(t, ok)
 
-	assert.Equal(t, "user-1", scoped.SubjectID)
-	assert.Equal(t, "org-2", scoped.OrganizationID)
-	assert.Equal(t, []string{"org-2"}, scoped.OrganizationIDs)
+	assert.Check(t, is.Equal(scoped.SubjectID, "user-1"))
+	assert.Check(t, is.Equal(scoped.OrganizationID, "org-2"))
+	assert.Check(t, is.DeepEqual(scoped.OrganizationIDs, []string{"org-2"}))
 
-	assert.Equal(t, "org-1", original.OrganizationID)
-	assert.Len(t, original.OrganizationIDs, 2)
+	assert.Check(t, is.Equal(original.OrganizationID, "org-1"))
+	assert.Check(t, is.Len(original.OrganizationIDs, 2))
 
-	assert.Equal(t, ctx, auth.WithCallerScopedToOrg(ctx, ""))
+	assert.Check(t, is.Equal(auth.WithCallerScopedToOrg(ctx, ""), ctx))
 
 	_, ok = auth.CallerFromContext(auth.WithCallerScopedToOrg(context.Background(), "org-1"))
-	assert.False(t, ok)
+	assert.Check(t, !ok)
 }
 
 func TestIsTrustCenterUserCaller(t *testing.T) {
+	t.Parallel()
+
 	visitor := auth.NewTrustCenterCaller("org-1", "anon-1", "Visitor", "visitor@example.com")
 
 	tests := []struct {
@@ -297,30 +341,36 @@ func TestIsTrustCenterUserCaller(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			c, tcID, ok := auth.GetTrustCenterUserCaller(tc.ctx)
 
-			assert.Equal(t, tc.wantOK, ok)
-			assert.Equal(t, tc.wantTC, tcID)
+			assert.Check(t, is.Equal(ok, tc.wantOK))
+			assert.Check(t, is.Equal(tcID, tc.wantTC))
 
 			if tc.wantOK {
-				assert.NotNil(t, c)
+				assert.Check(t, c != nil)
 			}
 		})
 	}
 }
 
 func TestGetTrustCenterUserCaller(t *testing.T) {
+	t.Parallel()
+
 	visitor := auth.NewTrustCenterCaller("org-1", "anon-1", "Visitor", "visitor@example.com")
 	ctx := auth.ActiveTrustCenterIDKey.Set(auth.WithCaller(context.Background(), visitor), "tc-1")
 
 	_, ok := auth.GetVerifiedTrustCenterUserCaller(ctx, "tc-1")
-	assert.True(t, ok)
+	assert.Check(t, ok)
 
 	_, ok = auth.GetVerifiedTrustCenterUserCaller(ctx, "tc-2")
-	assert.False(t, ok)
+	assert.Check(t, !ok)
 }
 
 func TestHasOrgAdminAccess(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		role auth.OrganizationRoleType
 		want bool
@@ -334,12 +384,16 @@ func TestHasOrgAdminAccess(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(string(tc.role), func(t *testing.T) {
-			assert.Equal(t, tc.want, tc.role.HasOrgAdminAccess())
+			t.Parallel()
+
+			assert.Check(t, is.Equal(tc.role.HasOrgAdminAccess(), tc.want))
 		})
 	}
 }
 
 func TestIsUserlessContext(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		ctx  context.Context
@@ -356,21 +410,25 @@ func TestIsUserlessContext(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, auth.IsUserlessContext(tc.ctx))
+			t.Parallel()
+
+			assert.Check(t, is.Equal(auth.IsUserlessContext(tc.ctx), tc.want))
 		})
 	}
 }
 
 func TestIsImpersonatedCallerContext(t *testing.T) {
+	t.Parallel()
+
 	impersonated := &auth.Caller{SubjectID: "user-1", Impersonation: &auth.ImpersonationContext{ImpersonatorID: "admin-1"}}
 
 	id, ok := auth.IsImpersonatedCallerContext(auth.WithCaller(context.Background(), impersonated))
-	assert.True(t, ok)
-	assert.Equal(t, "admin-1", id)
+	assert.Check(t, ok)
+	assert.Check(t, is.Equal(id, "admin-1"))
 
 	_, ok = auth.IsImpersonatedCallerContext(auth.WithCaller(context.Background(), &auth.Caller{SubjectID: "user-1"}))
-	assert.False(t, ok)
+	assert.Check(t, !ok)
 
 	_, ok = auth.IsImpersonatedCallerContext(context.Background())
-	assert.False(t, ok)
+	assert.Check(t, !ok)
 }

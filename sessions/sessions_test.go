@@ -4,7 +4,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/utils/ulids"
 
@@ -12,6 +13,8 @@ import (
 )
 
 func TestSet(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name        string
 		sessionName string
@@ -29,6 +32,8 @@ func TestSet(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			// with a string first
 			cs := sessions.NewCookieStore[string](sessions.DebugCookieConfig,
 				[]byte("my-signing-secret"), []byte("encryptionsecret"))
@@ -38,7 +43,7 @@ func TestSet(t *testing.T) {
 			// Set sessions
 			session.Set(tc.userID, tc.session)
 
-			assert.Equal(t, tc.session, session.Get(tc.userID))
+			assert.Check(t, is.Equal(session.Get(tc.userID), tc.session))
 
 			// Again, with a string map
 			csMap := sessions.NewCookieStore[map[string]string](sessions.DebugCookieConfig,
@@ -49,12 +54,14 @@ func TestSet(t *testing.T) {
 			// Set sessions
 			sessionMap.Set(tc.session, map[string]string{sessions.UserIDKey: tc.userID})
 
-			assert.Equal(t, tc.userID, sessionMap.Get(tc.session)[sessions.UserIDKey])
+			assert.Check(t, is.Equal(sessionMap.Get(tc.session)[sessions.UserIDKey], tc.userID))
 		})
 	}
 }
 
 func TestGetOk(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name        string
 		sessionName string
@@ -77,6 +84,8 @@ func TestGetOk(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			// test with a string
 			cs := sessions.NewCookieStore[string](sessions.DebugCookieConfig,
 				[]byte("my-signing-secret"), []byte("encryptionsecret"))
@@ -87,17 +96,17 @@ func TestGetOk(t *testing.T) {
 			s.Set("session", tc.session)
 
 			uID, ok := s.GetOk(sessions.UserIDKey)
-			assert.True(t, ok)
+			assert.Check(t, ok)
 
 			sess, ok := s.GetOk("session")
-			assert.True(t, ok)
+			assert.Check(t, ok)
 
-			assert.Equal(t, tc.userID, uID)
-			assert.Equal(t, tc.session, sess)
+			assert.Check(t, is.Equal(uID, tc.userID))
+			assert.Check(t, is.Equal(sess, tc.session))
 
 			// Test getting non-existent key
 			_, ok = s.GetOk("non-existent")
-			assert.False(t, ok)
+			assert.Check(t, !ok)
 
 			// Again, but with a string map this time
 			csMap := sessions.NewCookieStore[map[string]string](sessions.DebugCookieConfig,
@@ -107,28 +116,32 @@ func TestGetOk(t *testing.T) {
 			sMap.Set(tc.session, map[string]string{sessions.UserIDKey: tc.userID})
 
 			sessMap, ok := sMap.GetOk(tc.session)
-			assert.True(t, ok)
-			assert.Equal(t, tc.userID, sessMap[sessions.UserIDKey])
+			assert.Check(t, ok)
+			assert.Check(t, is.Equal(sessMap[sessions.UserIDKey], tc.userID))
 
 			// Test getting non-existent key from map
 			_, ok = sMap.GetOk("non-existent")
-			assert.False(t, ok)
+			assert.Check(t, !ok)
 		})
 	}
 }
 
 func TestSession_SetName(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[string](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
 	session := cs.New("original-name")
-	assert.Equal(t, "original-name", session.Name())
+	assert.Check(t, is.Equal(session.Name(), "original-name"))
 
 	session.SetName("new-name")
-	assert.Equal(t, "new-name", session.Name())
+	assert.Check(t, is.Equal(session.Name(), "new-name"))
 }
 
 func TestSession_GetKey(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		setup    func(*sessions.Session[string])
@@ -151,6 +164,8 @@ func TestSession_GetKey(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			cs := sessions.NewCookieStore[string](sessions.DebugCookieConfig,
 				[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -159,19 +174,21 @@ func TestSession_GetKey(t *testing.T) {
 
 			result := session.GetKey()
 			if tc.expected == "" {
-				assert.Empty(t, result)
+				assert.Check(t, is.Equal(result, ""))
 			} else {
 				// Since map iteration order is not guaranteed, just check that we get a valid key
-				assert.NotEmpty(t, result)
+				assert.Check(t, result != "")
 				// Verify it's actually a key we set
 				_, ok := session.GetOk(result)
-				assert.True(t, ok)
+				assert.Check(t, ok)
 			}
 		})
 	}
 }
 
 func TestSession_Save(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[string](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -181,14 +198,16 @@ func TestSession_Save(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	err := session.Save(recorder)
 
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 
 	// Check that cookie was set
 	cookies := recorder.Result().Cookies()
-	assert.Len(t, cookies, 1)
+	assert.Check(t, is.Len(cookies, 1))
 }
 
 func TestSession_Destroy(t *testing.T) {
+	t.Parallel()
+
 	cs := sessions.NewCookieStore[string](sessions.DebugCookieConfig,
 		[]byte("my-signing-secret"), []byte("encryptionsecret"))
 
@@ -200,19 +219,21 @@ func TestSession_Destroy(t *testing.T) {
 
 	// Check that a cookie was set for deletion (MaxAge -1)
 	cookies := recorder.Result().Cookies()
-	assert.Len(t, cookies, 1)
-	assert.Equal(t, -1, cookies[0].MaxAge)
+	assert.Assert(t, is.Len(cookies, 1))
+	assert.Check(t, is.Equal(cookies[0].MaxAge, -1))
 }
 
 func TestGenerateSessionID(t *testing.T) {
+	t.Parallel()
+
 	id1 := sessions.GenerateSessionID()
 	id2 := sessions.GenerateSessionID()
 
-	assert.NotEmpty(t, id1)
-	assert.NotEmpty(t, id2)
-	assert.NotEqual(t, id1, id2)
+	assert.Check(t, id1 != "")
+	assert.Check(t, id2 != "")
+	assert.Check(t, id1 != id2)
 
 	// Session IDs should be valid ULIDs (26 characters)
-	assert.Len(t, id1, 26)
-	assert.Len(t, id2, 26)
+	assert.Check(t, is.Len(id1, 26))
+	assert.Check(t, is.Len(id2, 26))
 }

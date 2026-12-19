@@ -1,15 +1,16 @@
 package oauthserver
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"github.com/theopenlane/httpsling"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestNewMetadata(t *testing.T) {
@@ -29,18 +30,20 @@ func TestNewMetadata(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := NewMetadata(tc.issuer, tc.scopes)
 
-			assert.Equal(t, tc.wantIssuer, m.Issuer)
-			assert.Equal(t, tc.wantIssuer+AuthorizePath, m.AuthorizationEndpoint)
-			assert.Equal(t, tc.wantIssuer+TokenPath, m.TokenEndpoint)
-			assert.Equal(t, tc.wantIssuer+RevokePath, m.RevocationEndpoint)
-			assert.Equal(t, tc.wantScopes, m.ScopesSupported)
-			assert.Equal(t, []string{ResponseTypeCode}, m.ResponseTypesSupported)
-			assert.Equal(t, []string{GrantTypeAuthorizationCode, GrantTypeRefreshToken}, m.GrantTypesSupported)
-			assert.Equal(t, []string{MethodS256}, m.CodeChallengeMethodsSupported)
-			assert.Equal(t, []string{AuthMethodNone}, m.TokenEndpointAuthMethodsSupported)
-			assert.Equal(t, []string{AuthMethodNone}, m.RevocationEndpointAuthMethodsSupported)
-			assert.True(t, m.ClientIDMetadataDocumentSupported)
-			assert.True(t, m.AuthorizationResponseIssParameterSupported)
+			assert.Check(t, is.DeepEqual(m, Metadata{
+				Issuer:                                     tc.wantIssuer,
+				AuthorizationEndpoint:                      tc.wantIssuer + AuthorizePath,
+				TokenEndpoint:                              tc.wantIssuer + TokenPath,
+				RevocationEndpoint:                         tc.wantIssuer + RevokePath,
+				ResponseTypesSupported:                     []string{ResponseTypeCode},
+				GrantTypesSupported:                        []string{GrantTypeAuthorizationCode, GrantTypeRefreshToken},
+				CodeChallengeMethodsSupported:              []string{MethodS256},
+				TokenEndpointAuthMethodsSupported:          []string{AuthMethodNone},
+				RevocationEndpointAuthMethodsSupported:     []string{AuthMethodNone},
+				ScopesSupported:                            tc.wantScopes,
+				ClientIDMetadataDocumentSupported:          true,
+				AuthorizationResponseIssParameterSupported: true,
+			}))
 		})
 	}
 }
@@ -59,7 +62,7 @@ func TestParseScope(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, ParseScope(tc.scope))
+			assert.Check(t, is.DeepEqual(ParseScope(tc.scope), tc.want))
 		})
 	}
 }
@@ -77,7 +80,7 @@ func TestFormatScope(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, FormatScope(tc.scopes))
+			assert.Check(t, is.Equal(FormatScope(tc.scopes), tc.want))
 		})
 	}
 }
@@ -102,13 +105,13 @@ func TestSingleValued(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			err := SingleValued(form, tc.names...)
 			if !tc.wantErr {
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 				return
 			}
 
 			var oauthErr *OAuthError
-			require.ErrorAs(t, err, &oauthErr)
-			assert.Equal(t, ErrCodeInvalidRequest, oauthErr.Code)
+			assert.Assert(t, errors.As(err, &oauthErr))
+			assert.Check(t, is.Equal(oauthErr.Code, ErrCodeInvalidRequest))
 		})
 	}
 }
@@ -126,8 +129,8 @@ func TestNoStore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			NoStore(tc.header)
 
-			assert.Equal(t, cacheControlNoStore, tc.header.Get(httpsling.HeaderCacheControl))
-			assert.Equal(t, pragmaNoCache, tc.header.Get(httpsling.HeaderPragma))
+			assert.Check(t, is.Equal(tc.header.Get(httpsling.HeaderCacheControl), cacheControlNoStore))
+			assert.Check(t, is.Equal(tc.header.Get(httpsling.HeaderPragma), pragmaNoCache))
 		})
 	}
 }
@@ -153,14 +156,14 @@ func TestParseForm(t *testing.T) {
 
 			form, oerr := ParseForm(req)
 			if tc.wantErr {
-				require.NotNil(t, oerr)
-				assert.Equal(t, ErrCodeInvalidRequest, oerr.Code)
+				assert.Assert(t, oerr != nil)
+				assert.Check(t, is.Equal(oerr.Code, ErrCodeInvalidRequest))
 
 				return
 			}
 
-			require.Nil(t, oerr)
-			assert.Equal(t, tc.wantCode, form.Get("code"))
+			assert.Assert(t, is.Nil(oerr))
+			assert.Check(t, is.Equal(form.Get("code"), tc.wantCode))
 		})
 	}
 }
@@ -183,12 +186,12 @@ func TestRedirectURL(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := RedirectURL(tc.redirectURI, "https://api.example.com", tc.params)
 			if tc.wantErr {
-				assert.Error(t, err)
+				assert.Assert(t, err != nil)
 				return
 			}
 
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			assert.NilError(t, err)
+			assert.Check(t, is.Equal(got, tc.want))
 		})
 	}
 }

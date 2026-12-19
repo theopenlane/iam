@@ -12,8 +12,9 @@ import (
 	oauth2Login "github.com/theopenlane/iam/providers/oauth2"
 
 	"github.com/google/go-github/v93/github"
-	"github.com/stretchr/testify/assert"
 	"golang.org/x/oauth2"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 const (
@@ -23,6 +24,8 @@ const (
 )
 
 func TestGithubHandler(t *testing.T) {
+	t.Parallel()
+
 	jsonData := `{"id": 917408, "name": "Sarah Funkytown"}`
 	emailJSONData := `[{"primary": true, "verified": true, "email": "sfunk@meow.net"}, {"primary": false, "verified": true, "email": "sfunk@woof.net"}]`
 
@@ -45,8 +48,8 @@ func TestGithubHandler(t *testing.T) {
 	success := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		githubUser, err := UserFromContext(ctx)
-		assert.Nil(t, err)
-		assert.Equal(t, expectedUser, githubUser)
+		assert.NilError(t, err)
+		assert.Check(t, is.DeepEqual(githubUser, expectedUser))
 		fmt.Fprint(w, SuccessHandlerCalled)
 	}
 	failure := testutils.AssertFailureNotCalled(t)
@@ -60,10 +63,12 @@ func TestGithubHandler(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil) // nolint: noctx
 	githubHandler.ServeHTTP(w, req.WithContext(ctx))
-	assert.Equal(t, SuccessHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), SuccessHandlerCalled))
 }
 
 func TestUnverifiedPrimaryEmail(t *testing.T) {
+	t.Parallel()
+
 	jsonData := `{"id": 917408, "name": "Sarah Funkytown", "email": "sfunk@meow.net"}`
 	emailJSONData := `[{"primary": true, "verified": false, "email": "sfunk@meow.net"}, {"primary": false, "verified": true, "email": "sfunk@woof.net"}]`
 
@@ -82,7 +87,7 @@ func TestUnverifiedPrimaryEmail(t *testing.T) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		assert.Equal(t, ErrPrimaryEmailNotVerified, err)
+		assert.Check(t, is.ErrorIs(err, ErrPrimaryEmailNotVerified))
 
 		fmt.Fprint(w, FailureHandlerCalled)
 	}
@@ -94,19 +99,19 @@ func TestUnverifiedPrimaryEmail(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil) // nolint: noctx
 	githubHandler.ServeHTTP(w, req.WithContext(ctx))
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 }
 
 func TestMissingCtxToken(t *testing.T) {
+	t.Parallel()
+
 	config := &oauth2.Config{}
 	success := testutils.AssertSuccessNotCalled(t)
 	failure := func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			assert.Equal(t, "oauth2: context missing token", err.Error())
-		}
+		assert.Error(t, err, "oauth2: context missing token")
 
 		fmt.Fprint(w, FailureHandlerCalled)
 	}
@@ -118,10 +123,12 @@ func TestMissingCtxToken(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil) // nolint: noctx
 	githubHandler.ServeHTTP(w, req)
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 }
 
 func TestErrorGettingUser(t *testing.T) {
+	t.Parallel()
+
 	proxyClient, server := testutils.NewErrorServer("GitHub Service Down", http.StatusInternalServerError)
 	defer server.Close()
 	// oauth2 Client will use the proxy client's base Transport
@@ -135,9 +142,7 @@ func TestErrorGettingUser(t *testing.T) {
 		ctx := req.Context()
 		err := ErrorFromContext(ctx)
 
-		if assert.NotNil(t, err) {
-			assert.Equal(t, ErrUnableToGetGithubUser, err)
-		}
+		assert.Check(t, is.ErrorIs(err, ErrUnableToGetGithubUser))
 
 		fmt.Fprint(w, FailureHandlerCalled)
 	}
@@ -149,16 +154,18 @@ func TestErrorGettingUser(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil) // nolint: noctx
 	githubHandler.ServeHTTP(w, req.WithContext(ctx))
-	assert.Equal(t, FailureHandlerCalled, w.Body.String())
+	assert.Check(t, is.Equal(w.Body.String(), FailureHandlerCalled))
 }
 
 func TestValidateResponse(t *testing.T) {
+	t.Parallel()
+
 	validUser := &github.User{ID: new(int64(123))}
 	validResponse := &github.Response{Response: &http.Response{StatusCode: 200}}
 	invalidResponse := &github.Response{Response: &http.Response{StatusCode: 500}}
 
-	assert.Equal(t, nil, validateResponse(validUser, validResponse, nil))
-	assert.Equal(t, ErrUnableToGetGithubUser, validateResponse(validUser, validResponse, ErrServerError))
-	assert.Equal(t, ErrUnableToGetGithubUser, validateResponse(validUser, invalidResponse, nil))
-	assert.Equal(t, ErrUnableToGetGithubUser, validateResponse(&github.User{}, validResponse, nil))
+	assert.NilError(t, validateResponse(validUser, validResponse, nil))
+	assert.Check(t, is.ErrorIs(validateResponse(validUser, validResponse, ErrServerError), ErrUnableToGetGithubUser))
+	assert.Check(t, is.ErrorIs(validateResponse(validUser, invalidResponse, nil), ErrUnableToGetGithubUser))
+	assert.Check(t, is.ErrorIs(validateResponse(&github.User{}, validResponse, nil), ErrUnableToGetGithubUser))
 }

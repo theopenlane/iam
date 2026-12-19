@@ -6,8 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/theopenlane/httpsling"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 
 	"github.com/theopenlane/iam/oauthserver"
 )
@@ -68,7 +69,7 @@ func TestNewIssuerTrailingSlash(t *testing.T) {
 	srv := metadataServer(t, metadataHandler{trailingSlash: true})
 
 	_, err := New(t.Context(), srv.URL, "https://mcp.example/mcp", "test client")
-	assert.NoError(t, err)
+	assert.NilError(t, err)
 }
 
 func TestNewMetadataErrors(t *testing.T) {
@@ -89,14 +90,14 @@ func TestNewMetadataErrors(t *testing.T) {
 			srv := metadataServer(t, tc.handler)
 
 			_, err := New(t.Context(), srv.URL, "https://mcp.example/mcp", "test client")
-			assert.ErrorIs(t, err, tc.want)
+			assert.Check(t, is.ErrorIs(err, tc.want))
 		})
 	}
 }
 
 func TestNewInsecureIssuer(t *testing.T) {
 	_, err := New(t.Context(), "http://openlane.example", "https://mcp.example/mcp", "test client")
-	assert.ErrorIs(t, err, ErrInsecureURL)
+	assert.Check(t, is.ErrorIs(err, ErrInsecureURL))
 }
 
 func TestSecureRedirect(t *testing.T) {
@@ -118,12 +119,12 @@ func TestSecureRedirect(t *testing.T) {
 
 			err := secureRedirect(req, make([]*http.Request, tc.via))
 			if tc.want == nil {
-				assert.NoError(t, err)
+				assert.NilError(t, err)
 
 				return
 			}
 
-			assert.ErrorIs(t, err, tc.want)
+			assert.Check(t, is.ErrorIs(err, tc.want))
 		})
 	}
 }
