@@ -158,6 +158,14 @@ func NewOrgInternalCaller(orgID string) *Caller {
 	}
 }
 
+// WithOrgInternalReadCaller replaces the current caller with a read only internal caller limited to the organization
+func WithOrgInternalReadCaller(ctx context.Context, orgID string) context.Context {
+	return WithCaller(ctx, &Caller{
+		OrganizationID: orgID,
+		Capabilities:   CapInternalRead,
+	})
+}
+
 // NewTrustCenterBootstrapCaller returns a Caller for trust center initialization
 // before a subject identity is known. Bypasses subscription checks.
 func NewTrustCenterBootstrapCaller(orgID string) *Caller {
