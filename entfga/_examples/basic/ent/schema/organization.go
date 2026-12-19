@@ -8,7 +8,6 @@ import (
 	"entgo.io/ent/schema/index"
 	"github.com/theopenlane/iam/entfga"
 
-	generated "github.com/theopenlane/iam/entfga/_examples/basic/ent"
 	"github.com/theopenlane/iam/entfga/_examples/basic/ent/privacy"
 )
 
@@ -50,8 +49,7 @@ func (Organization) Annotations() []schema.Annotation {
 func (Organization) Policy() ent.Policy {
 	return privacy.Policy{
 		Query: privacy.QueryPolicy{
-			entfga.CheckReadAccess[*generated.OrganizationQuery](),
-			privacy.AlwaysDenyRule(), // Deny all other users
+			privacy.AlwaysDenyRule(),
 		},
 	}
 }

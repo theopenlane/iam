@@ -28,13 +28,7 @@ func main() {
 	// initialize the entfga extension
 	entfgaExt := entfga.New(
 		entfga.WithSoftDeletes(),
-		entfga.WithSchemaPath(schemaPath),
 	)
-
-	// generate authz checks if you are using ent policies
-	if err := entfgaExt.Config.GenerateAuthzChecks(); err != nil {
-		log.Fatalf("generating authz checks: %v", err)
-	}
 
 	if err := entc.Generate("./schema",
 		&gen.Config{},
@@ -57,7 +51,7 @@ package ent
 
 ### Usage
 
-When creating the `*ent.Client` add the following to enable the authz hooks and policies:
+When creating the `*ent.Client` add the following to enable the authz hooks:
 
 ```
 	client.WithAuthz()
@@ -69,7 +63,7 @@ The `privacy` feature **must** be turned on:
 	Features: []gen.Feature{gen.FeaturePrivacy},
 ```
 
-## Generate Hooks and Policies
+## Generate Hooks
 
 In the `ent` schema, provide the following annotation:
 
@@ -88,57 +82,6 @@ func (OrgMembership) Annotations() []schema.Annotation {
 
 The `ObjectType` **must** be the same between the ID field name in the schema and the object type in the FGA relationship. In the example above
 the field in the schema is `OrganizationID` and the object in FGA is `organization`.
-
-If the `ID` field is `Optional()`, you'll need to set `NillableIDField: true,` on the annotation to ensure the `string` value is used instead of the `pointer` on the `CreateInput`.
-
-
-## Generate Policies Only
-
-In the `ent` schema, provide the following annotation:
-
-```go
-// Annotations of the Organization
-func (Organization) Annotations() []schema.Annotation {
-	return []schema.Annotation{
-		entfga.Annotations{
-			ObjectType:   "organization",
-			IncludeHooks: false,
-		},
-	}
-}
-```
-
-## Using Policies
-
-A policy check function will be created per mutation and query type when the annotation is used, these can be set on the policy of the schema.
-They must be wrapped in the `privacy` `MutationRuleFunc`, as seen the example below:
-
-```go
-// Policy of the Organization
-func (Organization) Policy() ent.Policy {
-	return privacy.Policy{
-		Mutation: privacy.MutationPolicy{
-			rule.DenyIfNoSubject(),
-			privacy.OrganizationMutationRuleFunc(func(ctx context.Context, m *generated.OrganizationMutation) error {
-				return m.CheckAccessForEdit(ctx)
-			}),
-			// Add a separate delete policy if permissions for delete of the object differ from normal edit permissions
-			privacy.OrganizationMutationRuleFunc(func(ctx context.Context, m *generated.OrganizationMutation) error {
-				return m.CheckAccessForDelete(ctx)
-			}),
-			privacy.AlwaysDenyRule(),
-		},
-		Query: privacy.QueryPolicy{
-			privacy.OrganizationQueryRuleFunc(func(ctx context.Context, q *generated.OrganizationQuery) error {
-				return q.CheckAccess(ctx)
-			}),
-			privacy.AlwaysDenyRule(),
-		},
-	}
-}
-```
-
-**NOTE**: These policies can only be added after an initial run of `entc` with the `Annotations`. This is what creates the `CheckAccess`, etc functions that are referenced in the policy above.
 
 ## Contributing
 
