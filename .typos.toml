@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["tokens/testdata/**","go.mod","go.sum","entfga/templates/authzChecks.tmpl"]
+extend-exclude = ["tokens/testdata/**","go.mod","go.sum"]
 ignore-hidden = true
 ignore-files = true
 ignore-dot = true
