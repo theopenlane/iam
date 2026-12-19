@@ -9,7 +9,6 @@ import (
 	"entgo.io/ent/schema/index"
 	"github.com/theopenlane/iam/entfga"
 
-	generated "github.com/theopenlane/iam/entfga/_examples/basic/ent"
 	"github.com/theopenlane/iam/entfga/_examples/basic/ent/enums"
 	"github.com/theopenlane/iam/entfga/_examples/basic/ent/privacy"
 )
@@ -63,11 +62,9 @@ func (OrgMembership) Indexes() []ent.Index {
 func (OrgMembership) Policy() ent.Policy {
 	return privacy.Policy{
 		Mutation: privacy.MutationPolicy{
-			entfga.CheckEditAccess[*generated.OrgMembershipMutation](),
 			privacy.AlwaysDenyRule(),
 		},
 		Query: privacy.QueryPolicy{
-			entfga.CheckReadAccess[*generated.OrgMembershipQuery](),
 			privacy.AlwaysDenyRule(),
 		},
 	}
