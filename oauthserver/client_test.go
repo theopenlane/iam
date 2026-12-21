@@ -582,6 +582,30 @@ func TestResolve(t *testing.T) {
 			wantErr: ErrClientMetadata,
 		},
 		{
+			name: "prefers private_key_jwt but supports none",
+			path: "/oauth/client.json",
+			opts: []ResolverOption{WithInsecureClientIDs()},
+			handler: func(w http.ResponseWriter, r *http.Request, base string) {
+				doc := validDoc(base + r.URL.Path)
+				doc.TokenEndpointAuthMethod = "private_key_jwt"
+				doc.TokenEndpointAuthMethods = []string{AuthMethodNone, "private_key_jwt"}
+				_ = json.NewEncoder(w).Encode(doc)
+			},
+			wantName: "Test Client",
+		},
+		{
+			name: "prefers private_key_jwt without none",
+			path: "/oauth/client.json",
+			opts: []ResolverOption{WithInsecureClientIDs()},
+			handler: func(w http.ResponseWriter, r *http.Request, base string) {
+				doc := validDoc(base + r.URL.Path)
+				doc.TokenEndpointAuthMethod = "private_key_jwt"
+				doc.TokenEndpointAuthMethods = []string{"private_key_jwt"}
+				_ = json.NewEncoder(w).Encode(doc)
+			},
+			wantErr: ErrClientMetadata,
+		},
+		{
 			name: "missing redirect uris",
 			path: "/oauth/client.json",
 			opts: []ResolverOption{WithInsecureClientIDs()},
