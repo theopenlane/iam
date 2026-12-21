@@ -70,6 +70,8 @@ type Client struct {
 	RedirectURIs []string `json:"redirect_uris"`
 	// TokenEndpointAuthMethod must be "none": only public clients are supported
 	TokenEndpointAuthMethod string `json:"token_endpoint_auth_method,omitempty"`
+	// TokenEndpointAuthMethods lists every method the client can use, so a client preferring another one is public when it includes none
+	TokenEndpointAuthMethods []string `json:"token_endpoint_auth_methods_supported,omitempty"`
 }
 
 // ClientResolver loads and caches client metadata documents and protected resource metadata
@@ -360,6 +362,7 @@ func share[T any](ctx context.Context, group *singleflight.Group, key string, fe
 func cloneClient(c *Client) *Client {
 	clone := *c
 	clone.RedirectURIs = slices.Clone(c.RedirectURIs)
+	clone.TokenEndpointAuthMethods = slices.Clone(c.TokenEndpointAuthMethods)
 
 	return &clone
 }
@@ -411,7 +414,7 @@ func (r *ClientResolver) fetch(ctx context.Context, clientID string) (*Client, e
 		return nil, fmt.Errorf("%w: client_name and redirect_uris are required", ErrClientMetadata)
 	}
 
-	if c.TokenEndpointAuthMethod != "" && c.TokenEndpointAuthMethod != AuthMethodNone {
+	if !c.supportsPublicAuth() {
 		return nil, fmt.Errorf("%w: only public clients (token_endpoint_auth_method=none) are supported", ErrClientMetadata)
 	}
 
@@ -420,6 +423,15 @@ func (r *ClientResolver) fetch(ctx context.Context, clientID string) (*Client, e
 	}
 
 	return &c, nil
+}
+
+// supportsPublicAuth reports whether the client can use token_endpoint_auth_method none, as its preference or in its supported list
+func (c *Client) supportsPublicAuth() bool {
+	if c.TokenEndpointAuthMethod == "" || c.TokenEndpointAuthMethod == AuthMethodNone {
+		return true
+	}
+
+	return slices.Contains(c.TokenEndpointAuthMethods, AuthMethodNone)
 }
 
 // getJSON fetches target and decodes at most MaxMetadataBytes of its JSON body into into
