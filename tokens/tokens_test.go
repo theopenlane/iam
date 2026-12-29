@@ -92,9 +92,10 @@ func (s *TokenTestSuite) TestTokenManager() {
 
 	// Create an access token from simple claims
 	creds := &tokens.Claims{
-		Subject: "01H6PGFB4T34D4WWEXQMAGJNMK",
-		UserID:  "Rusty Shackleford",
-		OrgID:   "01H6PGFG71N0AFEVTK3NJB71T9",
+		Subject:  "01H6PGFB4T34D4WWEXQMAGJNMK",
+		UserID:   "Rusty Shackleford",
+		OrgID:    "01H6PGFG71N0AFEVTK3NJB71T9",
+		SSOOrgID: "01H6PGFG71N0AFEVTK3NJB71T9",
 	}
 
 	accessToken, err := tm.CreateAccessToken(creds)
@@ -134,6 +135,8 @@ func (s *TokenTestSuite) TestTokenManager() {
 	require.Equal(ac.Subject, rc.Subject)
 	require.Empty(rc.UserID)
 	require.Equal(ac.OrgID, rc.OrgID)
+	require.Equal(creds.SSOOrgID, ac.SSOOrgID)
+	require.Equal(creds.SSOOrgID, rc.SSOOrgID)
 
 	// Verify relative nbf and exp claims of access and refresh tokens
 	require.True(ac.IssuedAt.Equal(rc.IssuedAt.Time), "access and refresh tokens do not have same iss timestamp")

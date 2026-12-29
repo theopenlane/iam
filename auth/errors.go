@@ -41,4 +41,6 @@ var (
 	ErrSecondFactorRequired = errors.New("second factor required")
 	// ErrTFAEnrollmentRequired is returned when the organization enforces two factor authentication and the user has not enrolled
 	ErrTFAEnrollmentRequired = errors.New("two factor enrollment required")
+	// ErrSSOSessionRestricted is returned when an SSO session is used outside its organization
+	ErrSSOSessionRestricted = errors.New("session is restricted to the organization that authenticated it, sign in again to continue")
 )

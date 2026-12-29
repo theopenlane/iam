@@ -1,6 +1,10 @@
 package auth
 
-import "context"
+import (
+	"context"
+	"slices"
+	"strings"
+)
 
 // Stable, statically assigned virtual identities used for record attribution when no real user performs an action
 const (
@@ -18,6 +22,16 @@ const (
 	// IntegrationEmail is the email of the virtual integration actor
 	IntegrationEmail = "integrations@theopenlane.io"
 )
+
+// virtualEmails are the emails of the virtual identities, which never belong to a real user
+var virtualEmails = []string{SupportEmail, IntegrationEmail}
+
+// IsVirtualEmail reports whether email belongs to a virtual identity
+func IsVirtualEmail(email string) bool {
+	return slices.ContainsFunc(virtualEmails, func(virtual string) bool {
+		return strings.EqualFold(virtual, strings.TrimSpace(email))
+	})
+}
 
 // EnsureCallerOrg returns ctx with orgID as the caller's active organization when the caller has none
 func EnsureCallerOrg(ctx context.Context, orgID string) context.Context {
@@ -54,6 +68,19 @@ func WithCallerScopedToOrg(ctx context.Context, orgID string) context.Context {
 	scoped.OrganizationIDs = []string{orgID}
 
 	return WithCaller(ctx, &scoped)
+}
+
+// WithCallerSSOOrganization marks the caller as authenticated by the identity provider of orgID
+func WithCallerSSOOrganization(ctx context.Context, orgID string) context.Context {
+	caller, ok := CallerFromContext(ctx)
+	if !ok || orgID == "" {
+		return ctx
+	}
+
+	restricted := *caller
+	restricted.SSOOrganizationID = orgID
+
+	return WithCaller(ctx, &restricted)
 }
 
 // NewIntegrationCaller returns a Caller for the virtual integration user

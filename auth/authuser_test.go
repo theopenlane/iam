@@ -407,3 +407,83 @@ func TestHasFullOrgWriteAccessFromContext(t *testing.T) {
 		})
 	}
 }
+
+func TestSSOOrganizationIDFromContext(t *testing.T) {
+	orgID := ulids.New().String()
+
+	testCases := []struct {
+		name       string
+		caller     *auth.Caller
+		expectedID string
+		expectedOK bool
+	}{
+		{
+			name:       "sso session",
+			caller:     &auth.Caller{SSOOrganizationID: orgID},
+			expectedID: orgID,
+			expectedOK: true,
+		},
+		{
+			name:   "session without an identity provider organization",
+			caller: &auth.Caller{OrganizationID: orgID},
+		},
+		{
+			name:   "no authenticated user",
+			caller: nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			if tc.caller != nil {
+				ctx = auth.WithCaller(ctx, tc.caller)
+			}
+
+			got, ok := auth.SSOOrganizationIDFromContext(ctx)
+
+			assert.Equal(t, tc.expectedOK, ok)
+			assert.Equal(t, tc.expectedID, got)
+		})
+	}
+}
+
+func TestWithCallerSSOOrganization(t *testing.T) {
+	orgID := ulids.New().String()
+	original := &auth.Caller{SubjectID: ulids.New().String(), OrganizationID: ulids.New().String()}
+
+	testCases := []struct {
+		name       string
+		ctx        context.Context
+		orgID      string
+		expectedID string
+		expectedOK bool
+	}{
+		{
+			name:       "marks the caller",
+			ctx:        auth.WithCaller(context.Background(), original),
+			orgID:      orgID,
+			expectedID: orgID,
+			expectedOK: true,
+		},
+		{
+			name: "empty organization leaves the caller unmarked",
+			ctx:  auth.WithCaller(context.Background(), original),
+		},
+		{
+			name:  "no caller in context",
+			ctx:   context.Background(),
+			orgID: orgID,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := auth.SSOOrganizationIDFromContext(auth.WithCallerSSOOrganization(tc.ctx, tc.orgID))
+
+			assert.Equal(t, tc.expectedOK, ok)
+			assert.Equal(t, tc.expectedID, got)
+			assert.Empty(t, original.SSOOrganizationID, "original caller must not be mutated")
+		})
+	}
+}
