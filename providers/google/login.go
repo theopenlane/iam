@@ -108,6 +108,15 @@ func VerifyClientToken(ctx context.Context, token *oauth2.Token, config *oauth2.
 		return nil, err
 	}
 
+	tokenInfo, err := googleService.Tokeninfo().AccessToken(token.AccessToken).Context(ctx).Do()
+	if err != nil {
+		return nil, ErrUnableToVerifyToken
+	}
+
+	if tokenInfo.Audience != config.ClientID {
+		return nil, ErrTokenClientMismatch
+	}
+
 	userInfoPlus, err := googleService.Userinfo.Get().Do()
 	if err != nil {
 		return nil, err

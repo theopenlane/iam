@@ -448,6 +448,26 @@ func TestSSOOrganizationIDFromContext(t *testing.T) {
 	}
 }
 
+func TestIsVirtualEmail(t *testing.T) {
+	testCases := []struct {
+		name     string
+		email    string
+		expected bool
+	}{
+		{name: "support email", email: auth.SupportEmail, expected: true},
+		{name: "integration email", email: auth.IntegrationEmail, expected: true},
+		{name: "case and whitespace are ignored", email: " SUPPORT@theopenlane.io ", expected: true},
+		{name: "another address on the same domain", email: "sfunk@theopenlane.io"},
+		{name: "empty", email: ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, auth.IsVirtualEmail(tc.email))
+		})
+	}
+}
+
 func TestWithCallerSSOOrganization(t *testing.T) {
 	orgID := ulids.New().String()
 	original := &auth.Caller{SubjectID: ulids.New().String(), OrganizationID: ulids.New().String()}

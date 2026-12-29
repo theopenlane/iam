@@ -25,6 +25,12 @@ var (
 	// ErrEmailNotVerified when Google reports the user's email as unverified
 	ErrEmailNotVerified = errors.New("email address is not verified")
 
+	// ErrUnableToVerifyToken when Google cannot confirm the token
+	ErrUnableToVerifyToken = errors.New("unable to verify google token")
+
+	// ErrTokenClientMismatch when the token was issued for a different oauth client
+	ErrTokenClientMismatch = errors.New("google token was not issued to this application")
+
 	// ErrContextMissingErrorValue is returned when the context does not have an error value
 	ErrContextMissingErrorValue = fmt.Errorf("context missing error value")
 )

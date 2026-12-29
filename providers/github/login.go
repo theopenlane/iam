@@ -104,6 +104,11 @@ func validateResponse(user *github.User, resp *github.Response, err error) error
 func getGithubClient(ctx context.Context, clientConfig *ClientConfig, config *oauth2.Config, token *oauth2.Token) (Client, error) {
 	httpClient := config.Client(ctx, token)
 
+	return githubInterface(clientConfig).NewClient(httpClient)
+}
+
+// githubInterface returns the client constructor for the config, the mock when configured
+func githubInterface(clientConfig *ClientConfig) Interface {
 	var g Interface
 
 	g = &Creator{}
@@ -113,7 +118,26 @@ func getGithubClient(ctx context.Context, clientConfig *ClientConfig, config *oa
 
 	g.SetConfig(clientConfig)
 
-	return g.NewClient(httpClient)
+	return g
+}
+
+// verifyTokenClient checks the token was issued to the configured oauth application
+func verifyTokenClient(ctx context.Context, clientConfig *ClientConfig, config *oauth2.Config, token *oauth2.Token) error {
+	appClient, err := githubInterface(clientConfig).NewAppClient(config.ClientID, config.ClientSecret)
+	if err != nil {
+		return err
+	}
+
+	authorization, resp, err := appClient.Authorizations.Check(ctx, config.ClientID, token.AccessToken)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return ErrUnableToVerifyToken
+	}
+
+	if authorization.GetApp().GetClientID() != config.ClientID {
+		return ErrTokenClientMismatch
+	}
+
+	return nil
 }
 
 // getUserEmails from `user/emails` and return the user's primary email address once github has verified it
@@ -139,6 +163,10 @@ func getUserEmails(ctx context.Context, githubClient Client) (*string, error) {
 
 // VerifyClientToken checks the client token belongs to the email and returns the GitHub user it was issued to
 func VerifyClientToken(ctx context.Context, token *oauth2.Token, config *oauth2.Config, email string, clientConfig *ClientConfig) (*github.User, error) {
+	if err := verifyTokenClient(ctx, clientConfig, config, token); err != nil {
+		return nil, err
+	}
+
 	githubClient, err := getGithubClient(ctx, clientConfig, config, token)
 	if err != nil {
 		return nil, err

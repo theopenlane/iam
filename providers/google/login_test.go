@@ -118,3 +118,40 @@ func TestValidateResponse(t *testing.T) {
 	assert.Equal(t, ErrCannotValidateGoogleUser, validateResponse(nil, nil))
 	assert.Equal(t, ErrCannotValidateGoogleUser, validateResponse(&google.Userinfo{Name: "Ben"}, nil))
 }
+
+func TestVerifyClientTokenChecksClient(t *testing.T) {
+	email := "rusty@example.com"
+	userData := `{"id": "900913", "email": "rusty@example.com", "verified_email": true}`
+	config := &oauth2.Config{ClientID: "our-client"}
+	token := &oauth2.Token{AccessToken: "any-token"}
+
+	verify := func(tokenInfoStatus int, tokenInfoData string) (*google.Userinfo, error) {
+		proxyClient, mux, server := testutils.TestServer()
+		defer server.Close()
+
+		mux.HandleFunc("/oauth2/v2/tokeninfo", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(tokenInfoStatus)
+			fmt.Fprint(w, tokenInfoData)
+		})
+
+		mux.HandleFunc("/oauth2/v2/userinfo", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, userData)
+		})
+
+		ctx := context.WithValue(context.Background(), oauth2.HTTPClient, proxyClient)
+
+		return VerifyClientToken(ctx, token, config, email)
+	}
+
+	user, err := verify(http.StatusOK, `{"audience": "our-client", "issued_to": "our-client"}`)
+	assert.NoError(t, err)
+	assert.Equal(t, "900913", user.Id)
+
+	_, err = verify(http.StatusOK, `{"audience": "another-client", "issued_to": "another-client"}`)
+	assert.ErrorIs(t, err, ErrTokenClientMismatch)
+
+	_, err = verify(http.StatusBadRequest, `{"error_description": "Invalid Value"}`)
+	assert.ErrorIs(t, err, ErrUnableToVerifyToken)
+}
