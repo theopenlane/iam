@@ -280,6 +280,7 @@ func (i *Issuer) CreateRefreshToken(accessToken *jwt.Token) (*jwt.Token, error) 
 		ExpiresAt:             jwt.NewNumericDate(accessClaims.IssuedAt.Add(i.conf.RefreshDuration)),
 		OrgID:                 accessClaims.OrgID,
 		TFAEnrollmentRequired: accessClaims.TFAEnrollmentRequired,
+		SSOOrgID:              accessClaims.SSOOrgID,
 	}
 
 	return jwt.NewWithClaims(i.signingMethod(), claims), nil

@@ -33,6 +33,8 @@ type Claims struct {
 	Email string `json:"email,omitempty"`
 	// TFAEnrollmentRequired marks a session that may only be used to enroll in two factor authentication
 	TFAEnrollmentRequired bool `json:"tfa_enrollment_required,omitempty"`
+	// SSOOrgID is the organization whose identity provider authenticated the session
+	SSOOrgID string `json:"sso_org,omitempty"`
 	// AssessmentID is the id of the questionnaire to fill
 	AssessmentID string `json:"assessment_id,omitempty"`
 	// AssessmentPreview marks the token as a sender preview (is_test) so the questionnaire

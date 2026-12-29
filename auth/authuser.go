@@ -239,6 +239,16 @@ func IsTFAEnrollmentRequiredFromContext(ctx context.Context) bool {
 	return caller.TFAEnrollmentRequired
 }
 
+// SSOOrganizationIDFromContext returns the organization whose identity provider authenticated the caller
+func SSOOrganizationIDFromContext(ctx context.Context) (string, bool) {
+	caller, ok := CallerFromContext(ctx)
+	if !ok || caller.SSOOrganizationID == "" {
+		return "", false
+	}
+
+	return caller.SSOOrganizationID, true
+}
+
 // IsQuestionnaireFromContext reports whether ctx carries an anonymous questionnaire caller
 func IsQuestionnaireFromContext(ctx context.Context) bool {
 	caller, ok := CallerFromContext(ctx)

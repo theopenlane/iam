@@ -28,6 +28,8 @@ type Caller struct {
 	ActiveSubscription bool `json:"active_subscription,omitempty"`
 	// TFAEnrollmentRequired is set when the session may only be used to enroll in two factor authentication
 	TFAEnrollmentRequired bool `json:"tfa_enrollment_required,omitempty"`
+	// SSOOrganizationID is the organization whose identity provider authenticated the session
+	SSOOrganizationID string `json:"sso_organization_id,omitempty"`
 	// Capabilities is the set of bypass flags granted to this caller
 	Capabilities Capability `json:"capabilities,omitempty"`
 	// Impersonation is set when this Caller is acting on behalf of another user
