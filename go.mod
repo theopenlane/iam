@@ -11,6 +11,7 @@ require (
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-github/v93 v93.0.0
+	github.com/google/go-github/v94 v94.0.0
 	github.com/gorilla/securecookie v1.1.2
 	github.com/gqlgo/gqlgenc v0.50.0
 	github.com/hashicorp/go-multierror v1.1.1
