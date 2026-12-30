@@ -25,6 +25,12 @@ var (
 	// ErrPrimaryEmailNotVerified when GitHub reports the user's primary email as unverified
 	ErrPrimaryEmailNotVerified = errors.New("primary email address is not verified")
 
+	// ErrUnableToVerifyToken when GitHub cannot confirm the token against the oauth application
+	ErrUnableToVerifyToken = errors.New("unable to verify github token")
+
+	// ErrTokenClientMismatch when the token was issued to a different oauth application
+	ErrTokenClientMismatch = errors.New("github token was not issued to this application")
+
 	// ErrContextMissingErrorValue is returned when the context does not have an error value
 	ErrContextMissingErrorValue = fmt.Errorf("context missing error value")
 )

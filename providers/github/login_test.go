@@ -162,3 +162,16 @@ func TestValidateResponse(t *testing.T) {
 	assert.Equal(t, ErrUnableToGetGithubUser, validateResponse(validUser, invalidResponse, nil))
 	assert.Equal(t, ErrUnableToGetGithubUser, validateResponse(&github.User{}, validResponse, nil))
 }
+
+func TestVerifyClientTokenChecksClient(t *testing.T) {
+	config := &oauth2.Config{ClientID: "our-client", ClientSecret: "our-secret"}
+	clientConfig := &ClientConfig{IsMock: true}
+	email := "antman@theopenlane.io"
+
+	user, err := VerifyClientToken(context.Background(), &oauth2.Token{AccessToken: anytoken}, config, email, clientConfig)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(1), user.GetID())
+
+	_, err = VerifyClientToken(context.Background(), &oauth2.Token{AccessToken: MockForeignClientToken}, config, email, clientConfig)
+	assert.ErrorIs(t, err, ErrTokenClientMismatch)
+}
